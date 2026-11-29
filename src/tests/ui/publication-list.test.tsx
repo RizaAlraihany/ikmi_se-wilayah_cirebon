@@ -25,6 +25,15 @@ const posts = [
 ] as const
 
 describe('BlogList', () => {
+  it('formats publication dates with the application timezone', () => {
+    render(<BlogList initialPosts={[{
+      ...posts[0],
+      publishedAt: new Date('2026-08-19T17:30:00.000Z'),
+    }]} />)
+
+    expect(screen.getByText('20 Agustus 2026')).toBeInTheDocument()
+  })
+
   it('renders imported HTML entities as readable excerpt text', () => {
     render(<BlogList initialPosts={[{ ...posts[0], excerpt: 'Tradisi&nbsp;IKMI &amp; mahasiswa' }]} />)
     expect(screen.getByText('Tradisi IKMI & mahasiswa')).toBeInTheDocument()

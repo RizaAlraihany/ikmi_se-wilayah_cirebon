@@ -36,7 +36,12 @@ function getPreview(post: Post) {
 
 function formatDate(date: Date | null) {
   return date
-    ? new Date(date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+    ? new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date(date))
     : 'Belum dipublikasi'
 }
 
