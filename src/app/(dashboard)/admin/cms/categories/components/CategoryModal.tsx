@@ -29,7 +29,10 @@ export function CategoryModal({ category, onClose }: { category: CategoryModalVa
     setError('')
 
     try {
-      const name = category ? PUBLICATION_CATEGORY_NAMES[category.slug as keyof typeof PUBLICATION_CATEGORY_NAMES] : ''
+      // Category names are canonical master data. For a new category the
+      // selected slug is the source of truth, otherwise the create action
+      // always receives an empty name and fails validation.
+      const name = PUBLICATION_CATEGORY_NAMES[slug as keyof typeof PUBLICATION_CATEGORY_NAMES] || ''
       const parsed = categoryCreateSchema.safeParse({ name, slug, description })
       if (!parsed.success) {
         setError(parsed.error.issues[0].message)

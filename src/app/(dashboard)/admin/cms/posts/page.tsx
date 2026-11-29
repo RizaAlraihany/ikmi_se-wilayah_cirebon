@@ -1,4 +1,4 @@
-import { FileText, Import, Plus, Search, Edit } from 'lucide-react'
+import { FileText, Import, Plus, Search, Edit, Archive, Image as ImageIcon } from 'lucide-react'
 import { postQueries } from '@/features/blog/queries'
 import { ButtonLink } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +24,8 @@ export default async function AdminPostsPage({
         description="Arsip Berita, Opini, Artikel, dan Kajian yang tampil di website publik."
         action={
           <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/admin/cms/categories" variant="secondary"><Archive className="h-4 w-4" aria-hidden="true" />Kategori</ButtonLink>
+            <ButtonLink href="/admin/cms/media" variant="secondary"><ImageIcon className="h-4 w-4" aria-hidden="true" />Media</ButtonLink>
             <ButtonLink href="/admin/cms/posts/import-blogger" variant="secondary"><Import className="h-4 w-4" aria-hidden="true" />Import Blogger</ButtonLink>
             <ButtonLink href="/admin/cms/posts/create"><Plus className="h-4 w-4" aria-hidden="true" />Tulis Artikel</ButtonLink>
           </div>

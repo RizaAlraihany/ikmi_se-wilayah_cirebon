@@ -75,6 +75,8 @@ export const dashboardNavigationGroups: readonly DashboardNavigationGroup[] = [
       { href: '/admin/kirim-tulisan', label: 'Kiriman Tulisan', icon: 'book', permission: 'post.view', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
       { href: '/admin/campaign', label: 'CMS Beranda', icon: 'image', permission: 'cms.view', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
       { href: '/admin/cms/posts', label: 'Publikasi', icon: 'newspaper', permission: 'post.view', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
+      { href: '/admin/cms/categories', label: 'Kategori', icon: 'archive', permission: 'cms.update', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
+      { href: '/admin/cms/media', label: 'Media Library', icon: 'image', permission: 'cms.update', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
     ],
   },
   {
