@@ -2,6 +2,11 @@
 
 :root {
   /* IKMI Design System  */
+  /* Keep typography deterministic in CI and production. The named brand
+     families remain the first choice when installed, with a local fallback
+     when the deployment environment has no external font network access. */
+  --font-display: "Montserrat", Arial, sans-serif;
+  --font-body: "Poppins", Arial, sans-serif;
   --color-base-white: #f8f8f7;
   --color-light-blue: #0072c6;
   --color-mid-blue: #044585;

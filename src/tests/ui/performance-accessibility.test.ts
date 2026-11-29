@@ -78,12 +78,12 @@ describe('Phase 21 — Performance and accessibility', () => {
     expect(hero).toContain('priority={index === 0}')
   })
 
-  it('uses two self-hosted font families with a bounded weight set', () => {
+  it('keeps brand typography deterministic without a build-time font download', () => {
     const layout = readSource('src/app/layout.tsx')
+    const css = readSource('src/app/globals.css')
 
-    expect(layout).toContain('Montserrat')
-    expect(layout).toContain('Poppins')
-    expect(layout).toContain('weight: ["600", "700"]')
-    expect(layout).toContain('weight: ["400", "500", "600", "700"]')
+    expect(layout).not.toContain('next/font/google')
+    expect(css).toContain('--font-display: "Montserrat"')
+    expect(css).toContain('--font-body: "Poppins"')
   })
 })

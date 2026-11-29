@@ -1,22 +1,7 @@
 import type { Metadata } from "next";
-import { Montserrat, Poppins } from "next/font/google";
 import { IKMI_LOGO_URL } from "@/core/brand/assets";
 import { siteUrl } from "@/core/seo/site";
 import "./globals.css";
-
-const montserrat = Montserrat({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  display: "swap",
-});
-
-const poppins = Poppins({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -137,7 +122,7 @@ export default function RootLayout({
     <html
       lang="id"
       data-scroll-behavior="smooth"
-      className={`${montserrat.variable} ${poppins.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col">
         <a href="#main-content" className="skip-link">
