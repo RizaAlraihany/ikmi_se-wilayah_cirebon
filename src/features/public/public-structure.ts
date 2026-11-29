@@ -3,6 +3,8 @@ import {
   publicLegacyStructureOfficerSelect,
   publicStructureAssignmentSelect,
 } from './public-data'
+import { currentActivePeriodOrder } from '@/features/organization/period-selection'
+import { cabinetConfigKey, cabinetSchema, type CabinetInput } from '@/features/organization/cabinet'
 
 const unitTypePriority = {
   BPH: 0,
@@ -16,8 +18,24 @@ export async function getCurrentStructurePeriod() {
   return prisma.period.findFirst({
     where: { status: 'ACTIVE', deletedAt: null },
     select: { id: true, name: true, cabinetName: true },
-    orderBy: [{ startDate: 'desc' }, { updatedAt: 'desc' }, { id: 'desc' }],
+    orderBy: currentActivePeriodOrder(),
   })
+}
+
+/** Public cabinet fields come only from the active period's persisted profile. */
+export async function getPublicCabinetProfile(periodId: string): Promise<CabinetInput | null> {
+  const config = await prisma.webConfig.findFirst({
+    where: { key: cabinetConfigKey(periodId), deletedAt: null },
+    select: { valueJson: true },
+  })
+  if (!config) return null
+
+  try {
+    const parsed = cabinetSchema.safeParse(JSON.parse(config.valueJson) as unknown)
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
 
 /** Public structure deliberately exposes only name, photo, position, and unit. */

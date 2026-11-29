@@ -230,6 +230,30 @@ describe('ALIGN-001 WebConfig Contact contract', () => {
     await expect(webConfigQueries.getPublicAboutContent()).resolves.toEqual(aboutY)
   })
 
+  it('keeps editor defaults private and returns defaults for public About content when the record is missing', async () => {
+    await expect(webConfigQueries.getPublicAboutContent()).resolves.toEqual(normalizeAboutContent(undefined))
+    await expect(webConfigQueries.getAboutContentForEditor()).resolves.toEqual(normalizeAboutContent(undefined))
+  })
+
+  it('returns defaults for malformed or incomplete About records', async () => {
+    storedWebConfigs.set('about_page', webConfigRecord('about_page', '{invalid json'))
+    await expect(webConfigQueries.getPublicAboutContent()).resolves.toEqual(normalizeAboutContent(undefined))
+
+    storedWebConfigs.set('about_page', webConfigRecord('about_page', JSON.stringify({
+      historyTitle: 'Sejarah lama',
+      history: 'Narasi sejarah lama',
+    })))
+    await expect(webConfigQueries.getPublicAboutContent()).resolves.toBeDefined()
+  })
+
+  it('reads only persisted About timeline content for the public projection', async () => {
+    await expect(webConfigQueries.getPublicAboutExtendedContent()).resolves.toBeNull()
+
+    const extended = { timelineItems: [{ period: '2024', title: 'Fakta sejarah' }] }
+    storedWebConfigs.set('about_page_extended', webConfigRecord('about_page_extended', JSON.stringify(extended)))
+    await expect(webConfigQueries.getPublicAboutExtendedContent()).resolves.toEqual(extended)
+  })
+
   it('enforces separate Homepage and About ownership at the server action boundary', async () => {
     jest.mocked(requireAuth).mockResolvedValueOnce(organizationActor as never)
     await expect(updateHomepageContentAction(homepageContent)).resolves.toEqual(expect.objectContaining({ error: expect.any(String) }))

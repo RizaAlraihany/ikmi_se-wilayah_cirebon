@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { after } from 'next/server'
 import { ValidationError } from '@/core/errors/custom-errors'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError, requestIdLogContext } from '@/core/monitoring/request-error'
 import { RateLimitError } from '@/core/security/rate-limiter'
 import { notifyAdminKomdigiPamfletRequest } from '@/features/notification/whatsapp'
 import { requestPamfletSchema } from './schemas'
@@ -30,7 +31,7 @@ export async function submitRequestPamfletAction(formData: FormData): Promise<Su
     if (error instanceof RateLimitError) {
       return { success: false, error: 'Terlalu banyak permintaan. Silakan coba lagi dalam beberapa menit.' }
     }
-    logger.error(error, { workflow: 'pamflet_request_rate_limit' })
+    await logRequestError(error, { workflow: 'pamflet_request_rate_limit' })
     return { success: false, error: 'Request belum dapat dikirim. Silakan coba lagi.' }
   }
 
@@ -59,23 +60,24 @@ export async function submitRequestPamfletAction(formData: FormData): Promise<Su
       try {
         const deliveries = await notifyAdminKomdigiPamfletRequest(created)
         logger.workflow('pamflet_request_notification_finished', {
-          requestId: created.id,
+          ...await requestIdLogContext(),
+          pamfletRequestId: created.id,
           deliveryCount: deliveries.length,
           failedCount: deliveries.filter((delivery) => !delivery.success).length,
         })
       } catch (error) {
         // Notification is deliberately outside the request transaction. A
         // provider/configuration failure must never reverse a saved request.
-        logger.error(error, {
+        await logRequestError(error, {
           workflow: 'pamflet_request_notification',
-          requestId: created.id,
+          pamfletRequestId: created.id,
         })
       }
     })
     return { success: true, requestNumber: created.requestNumber }
   } catch (error) {
     if (error instanceof ValidationError) return { success: false, error: error.message }
-    logger.error(error, { workflow: 'pamflet_request_create' })
+    await logRequestError(error, { workflow: 'pamflet_request_create' })
     return { success: false, error: 'Terjadi kendala saat menyimpan request. Silakan coba lagi.' }
   }
 }

@@ -21,7 +21,6 @@ describe('dashboard navigation', () => {
     expect(visibleHrefs('admin_organization')).toEqual([
       '/admin',
       '/admin/agendas',
-      '/admin/programs',
       '/admin/organization/registrations',
       '/admin/organization/structure',
       '/admin/organization/about',
@@ -52,7 +51,6 @@ describe('dashboard navigation', () => {
     expect(getMobileNavigationItems('admin_organization').map((item) => item.href)).toEqual([
       '/admin',
       '/admin/agendas',
-      '/admin/programs',
       '/admin/organization/registrations',
       '/admin/organization/structure',
     ])
@@ -80,6 +78,17 @@ describe('dashboard navigation', () => {
     expect(getDashboardRouteRequirement('/admin/organization#periode')?.path).toBe('/admin/organization')
   })
 
+  it('allows authenticated users to open their personal notification inbox', () => {
+    expect(getDashboardRouteRequirement('/admin/notifications')).toEqual({
+      path: '/admin/notifications',
+      permission: null,
+    })
+    expect(getDashboardRouteRequirement('/admin/notifications/archive')).toEqual({
+      path: '/admin/notifications',
+      permission: null,
+    })
+  })
+
   it('keeps frozen operational routes out of active navigation', () => {
     const activeHrefs = dashboardNavigationGroups.flatMap((group) => group.items).map((item) => item.href)
     expect(activeHrefs).not.toEqual(expect.arrayContaining(['/admin/events', '/admin/documents', '/admin/cms/content-plan', '/admin/request-pamflet']))
@@ -95,5 +104,7 @@ describe('dashboard navigation', () => {
     expect(getDashboardRouteRequirement('/admin/cms/content-plan')).toBeUndefined()
     expect(getDashboardRouteRequirement('/admin/request-pamflet')).toBeUndefined()
     expect(getDashboardRouteRequirement('/admin/cms/analytics')).toBeUndefined()
+    expect(getDashboardRouteRequirement('/admin/programs')).toBeUndefined()
+    expect(getDashboardRouteRequirement('/admin/programs/new')).toBeUndefined()
   })
 })

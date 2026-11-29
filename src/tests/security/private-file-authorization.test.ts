@@ -1,18 +1,20 @@
 /** @jest-environment node */
 
-import { requirePermission } from '@/core/authorization/guards'
-import { UnauthorizedError } from '@/core/errors/custom-errors'
+import { requirePermission, requireSuperAdmin } from '@/core/authorization/guards'
+import { ForbiddenError, UnauthorizedError } from '@/core/errors/custom-errors'
 import { storageService } from '@/core/storage/storage-service'
 import { GET as getReport } from '@/app/api/private/reports/[id]/route'
 import { GET as getLetter } from '@/app/api/private/letters/[id]/route'
+import { GET as getWritingSubmission } from '@/app/api/private/karya-tulis/[id]/route'
 import { prismaMock } from '../prisma-mock'
 
-jest.mock('@/core/authorization/guards', () => ({ requirePermission: jest.fn() }))
+jest.mock('@/core/authorization/guards', () => ({ requirePermission: jest.fn(), requireSuperAdmin: jest.fn() }))
 jest.mock('@/core/storage/storage-service', () => ({
   storageService: { getPrivateDocumentUrl: jest.fn() },
 }))
 
 const requirePermissionMock = jest.mocked(requirePermission)
+const requireSuperAdminMock = jest.mocked(requireSuperAdmin)
 const privateUrlMock = jest.mocked(storageService.getPrivateDocumentUrl)
 const organizationAdmin = {
   id: 'admin-organization-1',
@@ -20,10 +22,11 @@ const organizationAdmin = {
   departmentId: null,
   positionId: null,
 }
+const superAdmin = { ...organizationAdmin, id: 'super-admin-1', roleId: 'super_admin' }
 
 describe('legacy internal file IDOR boundaries', () => {
   it('rejects anonymous Report access before object lookup', async () => {
-    requirePermissionMock.mockRejectedValueOnce(new UnauthorizedError())
+    requireSuperAdminMock.mockRejectedValueOnce(new UnauthorizedError())
 
     const response = await getReport(new Request('https://dashboard.test/api/private/reports/report-1'), {
       params: Promise.resolve({ id: 'report-1' }),
@@ -33,8 +36,26 @@ describe('legacy internal file IDOR boundaries', () => {
     expect(prismaMock.report.findFirst).not.toHaveBeenCalled()
   })
 
+  it('preserves 401 for anonymous writing-file access and 403 for a wrong-role permission grant', async () => {
+    requirePermissionMock.mockRejectedValueOnce(new UnauthorizedError())
+    const anonymousResponse = await getWritingSubmission(
+      new Request('https://dashboard.test/api/private/karya-tulis/submission-1'),
+      { params: Promise.resolve({ id: 'submission-1' }) },
+    )
+
+    requirePermissionMock.mockRejectedValueOnce(new ForbiddenError())
+    const forbiddenResponse = await getWritingSubmission(
+      new Request('https://dashboard.test/api/private/karya-tulis/submission-1'),
+      { params: Promise.resolve({ id: 'submission-1' }) },
+    )
+
+    expect(anonymousResponse.status).toBe(401)
+    expect(forbiddenResponse.status).toBe(403)
+    expect(prismaMock.karyaTulis.findFirst).not.toHaveBeenCalled()
+  })
+
   it('denies cross-role Report and Letter access even with a stale permission grant', async () => {
-    requirePermissionMock.mockResolvedValue({ ...organizationAdmin, roleId: 'admin_komdigi' } as never)
+    requireSuperAdminMock.mockRejectedValue(new ForbiddenError())
 
     const reportResponse = await getReport(new Request('https://dashboard.test/api/private/reports/report-1'), {
       params: Promise.resolve({ id: 'report-1' }),
@@ -49,8 +70,8 @@ describe('legacy internal file IDOR boundaries', () => {
     expect(prismaMock.letter.findFirst).not.toHaveBeenCalled()
   })
 
-  it('returns only expiring no-store redirects to an authorized organization admin', async () => {
-    requirePermissionMock.mockResolvedValue(organizationAdmin as never)
+  it('returns only expiring no-store redirects to an authorized Super Admin', async () => {
+    requireSuperAdminMock.mockResolvedValue(superAdmin as never)
     prismaMock.report.findFirst.mockResolvedValueOnce({ documentPublicId: 'reports/random-key' } as never)
     prismaMock.letter.findFirst.mockResolvedValueOnce({ filePublicId: 'letters/random-key' } as never)
     privateUrlMock

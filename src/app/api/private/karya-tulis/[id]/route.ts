@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { isKomdigiAdminRole, isSuperAdminRole } from '@/core/auth/roles'
 import { requirePermission } from '@/core/authorization/guards'
+import { AppError } from '@/core/errors/custom-errors'
 import { prisma } from '@/core/database/prisma'
 import { storageService } from '@/core/storage/storage-service'
 
@@ -19,7 +20,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
     response.headers.set('Referrer-Policy', 'no-referrer')
     return response
-  } catch {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  } catch (error) {
+    const status = error instanceof AppError ? error.statusCode : 500
+    const safeStatus = status === 401 ? 401 : status === 403 ? 403 : 500
+    return NextResponse.json(
+      { error: safeStatus === 401 ? 'Unauthorized' : safeStatus === 403 ? 'Forbidden' : 'File belum dapat dibuka' },
+      { status: safeStatus },
+    )
   }
 }

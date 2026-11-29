@@ -1,7 +1,6 @@
 'use server'
 
-import { requirePermission } from '@/core/authorization/guards'
-import { LPJ_SUBMIT_PERMISSION, LPJ_VERIFY_BPH_PERMISSION } from '@/core/authorization/permission-ids'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import { prisma } from '@/core/database/prisma'
 import { reportService } from './services'
 import { revalidatePath } from 'next/cache'
@@ -18,7 +17,7 @@ function formString(formData: FormData, key: string) {
 export async function submitReportAction(formData: FormData) {
   let uploaded: { publicId: string; secureUrl: string } | null = null
   try {
-    const actor = await requirePermission(LPJ_SUBMIT_PERMISSION)
+    const actor = await requireSuperAdmin()
     await rateLimit(`report:upload:${actor.id}`, 30, 3600)
 
     const eventId = formString(formData, 'eventId')
@@ -48,7 +47,7 @@ export async function submitReportAction(formData: FormData) {
     return { success: true }
   } catch (error) {
     if (uploaded) await storageService.deleteFile(uploaded.publicId, 'raw', 'authenticated').catch(() => undefined)
-    return { error: safeActionError(error, 'LPJ belum dapat dikirim.', 'report.submit') }
+    return { error: await safeActionError(error, 'LPJ belum dapat dikirim.', 'report.submit') }
   }
 }
 
@@ -57,22 +56,22 @@ export async function submitReportAction(formData: FormData) {
  */
 export async function verifyReportAction(id: string, notes?: string) {
   try {
-    const actor = await requirePermission(LPJ_VERIFY_BPH_PERMISSION)
+    const actor = await requireSuperAdmin()
     await reportService.verifyReport(id, actor.id, notes)
     revalidatePath('/admin/reports')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'LPJ belum dapat diverifikasi.', 'report.verify') }
+    return { error: await safeActionError(error, 'LPJ belum dapat diverifikasi.', 'report.verify') }
   }
 }
 
 export async function rejectReportAction(id: string, notes?: string) {
   try {
-    const actor = await requirePermission(LPJ_VERIFY_BPH_PERMISSION)
+    const actor = await requireSuperAdmin()
     await reportService.rejectReport(id, actor.id, notes)
     revalidatePath('/admin/reports')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'LPJ belum dapat ditolak.', 'report.reject') }
+    return { error: await safeActionError(error, 'LPJ belum dapat ditolak.', 'report.reject') }
   }
 }

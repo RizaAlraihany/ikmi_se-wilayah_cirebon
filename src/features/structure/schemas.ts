@@ -8,4 +8,9 @@ export const assignStructureSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(999).default(0),
 })
 
+export const updateStructureAssignmentOrderSchema = z.object({
+  sortOrder: z.coerce.number().int().min(0).max(999),
+})
+
 export type AssignStructureInput = z.infer<typeof assignStructureSchema>
+export type UpdateStructureAssignmentOrderInput = z.infer<typeof updateStructureAssignmentOrderSchema>

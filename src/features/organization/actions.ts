@@ -32,7 +32,7 @@ export async function updateCabinetAction(periodId: string, input: CabinetInput)
     revalidateOrganizationViews()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Profil kabinet belum dapat disimpan.', 'organization.cabinet_update') }
+    return { error: await safeActionError(error, 'Profil kabinet belum dapat disimpan.', 'organization.cabinet_update') }
   }
 }
 
@@ -104,7 +104,7 @@ export async function startNewPeriodAction(input: StartNewPeriodInput) {
     revalidateOrganizationViews()
     return { success: true as const, data: period }
   } catch (error) {
-    return { error: safeActionError(error, 'Periode baru belum dapat dimulai.', 'organization.period_rollover') }
+    return { error: await safeActionError(error, 'Periode baru belum dapat dimulai.', 'organization.period_rollover') }
   }
 }
 
@@ -132,7 +132,7 @@ export async function createPeriodAction(input: PeriodInput) {
     revalidateOrganizationViews()
     return { success: true, data: period }
   } catch (error) {
-    return { error: safeActionError(error, 'Periode belum dapat dibuat.', 'organization.period_create') }
+    return { error: await safeActionError(error, 'Periode belum dapat dibuat.', 'organization.period_create') }
   }
 }
 
@@ -162,7 +162,7 @@ export async function updatePeriodAction(id: string, input: PeriodInput) {
     revalidateOrganizationViews()
     return { success: true, data: period }
   } catch (error) {
-    return { error: safeActionError(error, 'Periode belum dapat diperbarui.', 'organization.period_update') }
+    return { error: await safeActionError(error, 'Periode belum dapat diperbarui.', 'organization.period_update') }
   }
 }
 
@@ -185,7 +185,7 @@ export async function createOrganizationalUnitAction(input: OrganizationalUnitIn
     revalidateOrganizationViews()
     return { success: true, data: unit }
   } catch (error) {
-    return { error: safeActionError(error, 'Unit organisasi belum dapat dibuat.', 'organization.unit_create') }
+    return { error: await safeActionError(error, 'Unit organisasi belum dapat dibuat.', 'organization.unit_create') }
   }
 }
 
@@ -214,7 +214,7 @@ export async function updateOrganizationalUnitAction(id: string, input: Organiza
     revalidateOrganizationViews()
     return { success: true, data: unit }
   } catch (error) {
-    return { error: safeActionError(error, 'Unit organisasi belum dapat diperbarui.', 'organization.unit_update') }
+    return { error: await safeActionError(error, 'Unit organisasi belum dapat diperbarui.', 'organization.unit_update') }
   }
 }
 
@@ -236,7 +236,7 @@ export async function createOrganizationalPositionAction(input: OrganizationalPo
     revalidateOrganizationViews()
     return { success: true, data: position }
   } catch (error) {
-    return { error: safeActionError(error, 'Jabatan belum dapat dibuat.', 'organization.position_create') }
+    return { error: await safeActionError(error, 'Jabatan belum dapat dibuat.', 'organization.position_create') }
   }
 }
 
@@ -261,6 +261,6 @@ export async function archiveOrganizationalPositionAction(id: string) {
     revalidateOrganizationViews()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Jabatan belum dapat diarsipkan.', 'organization.position_archive') }
+    return { error: await safeActionError(error, 'Jabatan belum dapat diarsipkan.', 'organization.position_archive') }
   }
 }

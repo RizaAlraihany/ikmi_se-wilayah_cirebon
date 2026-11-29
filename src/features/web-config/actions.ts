@@ -47,7 +47,7 @@ export async function updateContactInfoAction(input: ContactInfoInput) {
     revalidatePublicContact()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Kontak publik belum dapat disimpan.', 'web_config.contact_update') }
+    return { error: await safeActionError(error, 'Kontak publik belum dapat disimpan.', 'web_config.contact_update') }
   }
 }
 
@@ -59,7 +59,7 @@ export async function updateHomepageContentAction(input: HomepageContentInput) {
     revalidateHomepageContent()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Konten Beranda belum dapat disimpan.', 'web_config.homepage_update') }
+    return { error: await safeActionError(error, 'Konten Beranda belum dapat disimpan.', 'web_config.homepage_update') }
   }
 }
 
@@ -71,7 +71,7 @@ export async function updateAboutContentAction(input: AboutContentInput) {
     revalidateAboutContent()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Konten Tentang belum dapat disimpan.', 'web_config.about_update') }
+    return { error: await safeActionError(error, 'Konten Tentang belum dapat disimpan.', 'web_config.about_update') }
   }
 }
 
@@ -84,7 +84,7 @@ export async function updatePageHeroesContentAction(input: PageHeroesContentInpu
     revalidatePageHeroesContent()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Hero halaman belum dapat disimpan.', 'web_config.page_heroes_update') }
+    return { error: await safeActionError(error, 'Hero halaman belum dapat disimpan.', 'web_config.page_heroes_update') }
   }
 }
 
@@ -96,7 +96,7 @@ export async function upsertWebConfigAction(data: WebConfigInput) {
     }
     return await updateContactInfoAction(contactInfoSchema.parse(JSON.parse(data.valueJson) as unknown))
   } catch (error) {
-    return { error: safeActionError(error, 'Kontak publik belum dapat disimpan.', 'web_config.contact_update') }
+    return { error: await safeActionError(error, 'Kontak publik belum dapat disimpan.', 'web_config.contact_update') }
   }
 }
 
@@ -117,7 +117,7 @@ async function uploadWebConfigImage(formData: FormData, roles: typeof KOMDIGI_DA
     const uploaded = await storageService.uploadImage(file, cloudinaryFolders.website)
     return { success: true, url: uploaded.secureUrl, publicId: uploaded.publicId }
   } catch (error) {
-    return { error: safeActionError(error, 'Gambar website belum dapat diunggah.', `web_config.${purpose}_image_upload`) }
+    return { error: await safeActionError(error, 'Gambar website belum dapat diunggah.', `web_config.${purpose}_image_upload`) }
   }
 }
 

@@ -28,6 +28,7 @@ describe('Registration Service', () => {
   })
 
   it('should submit registration and emit events', async () => {
+    prismaMock.registration.findUnique.mockResolvedValueOnce(null)
     prismaMock.registration.findMany.mockResolvedValueOnce([])
     prismaMock.registration.create.mockResolvedValueOnce({
       id: 'reg-1',
@@ -51,13 +52,23 @@ describe('Registration Service', () => {
       address: 'Test',
       reasons: 'Test',
       consent: true
-    })
+    }, '00000000-0000-4000-8000-000000000001')
 
     expect(result.id).toBe('reg-1')
     expect(eventBus.emit).toHaveBeenCalledWith('registration.created', { registrationId: 'reg-1' })
     expect(eventBus.emit).toHaveBeenCalledWith('audit.log', expect.objectContaining({
       action: 'CREATE', entity: 'Registration'
     }))
+    expect(eventBus.emit).toHaveBeenCalledWith('audit.log', expect.objectContaining({ newData: JSON.stringify({ status: 'NEW' }) }))
+    expect(eventBus.emit).not.toHaveBeenCalledWith('audit.log', expect.objectContaining({ newData: expect.stringContaining('John Doe') }))
+  })
+
+  it('returns the existing registration for a repeated token without emitting duplicate events', async () => {
+    prismaMock.registration.findUnique.mockResolvedValueOnce({ id: 'reg-1', registrationNumber: 'REG-2026-0001' } as any)
+    const result = await registrationService.submitRegistration({ fullName: 'John Doe' } as any, '00000000-0000-4000-8000-000000000001')
+    expect(result).toMatchObject({ id: 'reg-1', registrationNumber: 'REG-2026-0001' })
+    expect(prismaMock.registration.create).not.toHaveBeenCalled()
+    expect(eventBus.emit).not.toHaveBeenCalled()
   })
 
   it('should update registration status', async () => {

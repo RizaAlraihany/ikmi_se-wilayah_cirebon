@@ -1,6 +1,6 @@
 'use server'
 
-import { requirePermission } from '@/core/authorization/guards'
+import { requireOrganizationAccess } from '@/features/organization/access'
 import { prisma } from '@/core/database/prisma'
 import { revalidatePath } from 'next/cache'
 import { safeActionError } from '@/core/errors/safe-action-error'
@@ -9,7 +9,7 @@ import { isDashboardRole, isSuperAdminRole } from '@/core/auth/roles'
 
 export async function updatePengurusAction(id: string, input: UpdatePengurusInput) {
   try {
-    const actor = await requirePermission('user.update')
+    const actor = await requireOrganizationAccess('user.update')
     const validated = updatePengurusSchema.parse(input)
 
     const current = await prisma.user.findUnique({ where: { id } })
@@ -49,13 +49,13 @@ export async function updatePengurusAction(id: string, input: UpdatePengurusInpu
     revalidatePath(`/admin/management/${id}`)
     return { success: true, data: updated }
   } catch (error) {
-    return { error: safeActionError(error, 'Data pengurus belum dapat diperbarui.', 'management.update') }
+    return { error: await safeActionError(error, 'Data pengurus belum dapat diperbarui.', 'management.update') }
   }
 }
 
 export async function deletePengurusAction(id: string) {
   try {
-    const actor = await requirePermission('user.delete')
+    const actor = await requireOrganizationAccess('user.delete')
     if (id === actor.id) return { error: 'Anda tidak dapat menonaktifkan akun sendiri.' }
 
     const current = await prisma.user.findUnique({
@@ -103,6 +103,6 @@ export async function deletePengurusAction(id: string) {
     revalidatePath(`/admin/management/${id}`)
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Role pengurus belum dapat diperbarui.', 'management.role_update') }
+    return { error: await safeActionError(error, 'Role pengurus belum dapat diperbarui.', 'management.role_update') }
   }
 }

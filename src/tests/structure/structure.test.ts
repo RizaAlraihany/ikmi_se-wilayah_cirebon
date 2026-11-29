@@ -1,9 +1,9 @@
 import { auth } from '@/core/auth/auth'
 import { revalidatePath } from 'next/cache'
 import { ForbiddenError, UnauthorizedError, ValidationError } from '@/core/errors/custom-errors'
-import { assignStructureAction } from '@/features/structure/actions'
+import { assignStructureAction, updateStructureAssignmentOrderAction } from '@/features/structure/actions'
 import { structureService } from '@/features/structure/services'
-import { assignStructureSchema } from '@/features/structure/schemas'
+import { assignStructureSchema, updateStructureAssignmentOrderSchema } from '@/features/structure/schemas'
 import { publicStructureAssignmentSelect } from '@/features/public/public-data'
 import { prismaMock } from '../prisma-mock'
 
@@ -73,6 +73,8 @@ describe('Structure organization domain', () => {
     expect(assignStructureSchema.safeParse({ personType: 'MEMBER', personId: 'member-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 1 }).success).toBe(true)
     expect(assignStructureSchema.safeParse({ personType: 'MEMBER', personId: '', departmentId: 'unit-1', positionId: 'position-1' }).success).toBe(false)
     expect(assignStructureSchema.safeParse({ personType: 'ACCOUNT', personId: 'user-1', departmentId: 'unit-1', positionId: 'position-1' }).success).toBe(false)
+    expect(updateStructureAssignmentOrderSchema.safeParse({ sortOrder: 999 }).success).toBe(true)
+    expect(updateStructureAssignmentOrderSchema.safeParse({ sortOrder: 1000 }).success).toBe(false)
   })
 
   it('assigns an active Member without creating a dashboard User account', async () => {
@@ -82,6 +84,57 @@ describe('Structure organization domain', () => {
     await structureService.assignUser('period-1', { personType: 'MEMBER', personId: 'member-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 2 }, 'admin-org')
     expect(prismaMock.structureAssignment.create).toHaveBeenCalledWith({ data: { periodId: 'period-1', userId: null, memberId: 'member-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 2 } })
     expect(prismaMock.user.create).not.toHaveBeenCalled()
+  })
+
+  it('updates a current-unit assignment order and records the before/after values atomically', async () => {
+    allowStructureActor()
+    prismaMock.structureAssignment.findFirst.mockResolvedValueOnce({
+      id: 'assignment-1', periodId: 'period-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 0,
+      period: { status: 'ACTIVE', deletedAt: null },
+    } as never)
+    prismaMock.period.findFirst.mockResolvedValueOnce({ id: 'period-1', name: 'Current' } as never)
+    prismaMock.structureAssignment.update.mockResolvedValueOnce({ id: 'assignment-1', sortOrder: 3 } as never)
+    prismaMock.auditLog.create.mockResolvedValueOnce({ id: 'audit-order' } as never)
+
+    await expect(structureService.updateAssignmentOrder('assignment-1', { sortOrder: 3 }, organizationActor.id))
+      .resolves.toMatchObject({ id: 'assignment-1', sortOrder: 3 })
+    expect(prismaMock.structureAssignment.update).toHaveBeenCalledWith({
+      where: { id: 'assignment-1' },
+      data: { sortOrder: 3 },
+    })
+    expect(prismaMock.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'UPDATE',
+        entity: 'StructureAssignment',
+        entityId: 'assignment-1',
+        oldData: JSON.stringify({ periodId: 'period-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 0 }),
+        newData: JSON.stringify({ periodId: 'period-1', departmentId: 'unit-1', positionId: 'position-1', sortOrder: 3 }),
+      }),
+    })
+  })
+
+  it('denies changing a current-period assignment order outside the organization unit scope', async () => {
+    allowStructureActor()
+    prismaMock.structureAssignment.findFirst.mockResolvedValueOnce({
+      id: 'assignment-other-unit', periodId: 'period-1', departmentId: 'unit-2', positionId: 'position-2', sortOrder: 0,
+      period: { status: 'ACTIVE', deletedAt: null },
+    } as never)
+    prismaMock.period.findFirst.mockResolvedValueOnce({ id: 'period-1', name: 'Current' } as never)
+
+    await expect(structureService.updateAssignmentOrder('assignment-other-unit', { sortOrder: 3 }, organizationActor.id))
+      .rejects.toBeInstanceOf(ForbiddenError)
+    expect(prismaMock.structureAssignment.update).not.toHaveBeenCalled()
+    expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  it('guards the assignment-order action with the organization role before persistence', async () => {
+    const komdigi = { ...organizationActor, id: 'komdigi-order', roleId: 'admin_komdigi' }
+    allowActionActor(komdigi)
+    prismaMock.rolePermission.findUnique.mockResolvedValue({ roleId: komdigi.roleId, permissionId: 'structure.manage' } as never)
+
+    await expect(updateStructureAssignmentOrderAction('assignment-1', { sortOrder: 3 }))
+      .resolves.toMatchObject({ success: false })
+    expect(prismaMock.structureAssignment.findFirst).not.toHaveBeenCalled()
   })
 
   it('rejects an inactive or unknown Member and keeps the public DTO free of PII', async () => {

@@ -5,8 +5,9 @@ import { authService } from './services'
 import { LoginInput, loginSchema } from './schemas'
 import { AuthError } from 'next-auth'
 import { redirect } from 'next/navigation'
+import { getSafeDashboardReturnPath } from './redirect'
 
-export async function loginAction(data: LoginInput) {
+export async function loginAction(data: LoginInput, callbackUrl?: unknown) {
   try {
     const parsed = loginSchema.parse(data)
 
@@ -37,7 +38,7 @@ export async function loginAction(data: LoginInput) {
     return { error: 'Kredensial tidak valid.' }
   }
 
-  redirect('/admin')
+  redirect(getSafeDashboardReturnPath(callbackUrl))
 }
 
 export async function logoutAction() {

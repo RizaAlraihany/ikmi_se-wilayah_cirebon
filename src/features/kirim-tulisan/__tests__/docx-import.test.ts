@@ -4,7 +4,7 @@ import path from 'node:path'
 import { TextDecoder, TextEncoder } from 'node:util'
 import JSZip from 'jszip'
 import * as parse5 from 'parse5'
-import { cleanupStaleDocxImportAssets, createDocxImportAssetManifest, discardDocxImportAssets, finalizeDocxImportAssets, importDocxSubmission, sanitizeDocxImportHtml, DocxImportError } from '../docx-import'
+import { cleanupStaleDocxImportAssets, createDocxImportAssetManifest, discardDocxImportAssets, finalizeDocxImportAssets, getDocxImportStructureWarnings, importDocxSubmission, sanitizeDocxImportHtml, DocxImportError, MAX_DOCX_IMAGE_BYTES } from '../docx-import'
 
 Object.assign(globalThis, { TextDecoder, TextEncoder })
 
@@ -70,6 +70,57 @@ describe('DOCX writing import', () => {
     storageService.deleteDocxImportAssets.mockReset().mockResolvedValue(undefined)
     storageService.deleteFile.mockReset().mockResolvedValue(undefined)
     storageService.cleanupStaleDocxImportAssets.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('warns about footnotes, endnotes, and complex tables while allowing simple tables', () => {
+    const simpleTable = '<w:document><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:document>'
+    const fixedTable = '<w:document><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:document>'
+    const autoFitTable = '<w:document><w:tbl><w:tblPr><w:tblLayout w:type="autofit"/></w:tblPr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:document>'
+    const complexContent = '<w:document><w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr></w:tc></w:tr></w:tbl><w:p><w:r><w:footnoteReference w:id="1"/><w:endnoteReference w:id="2"/></w:r></w:p></w:document>'
+
+    expect(getDocxImportStructureWarnings(simpleTable)).toEqual([])
+    expect(getDocxImportStructureWarnings(autoFitTable)).toEqual([])
+    expect(getDocxImportStructureWarnings(fixedTable)).toEqual([
+      'Struktur tabel yang kompleks terdeteksi. Periksa kembali susunan baris, kolom, dan sel hasil impor.',
+    ])
+    expect(getDocxImportStructureWarnings(complexContent)).toEqual([
+      'Catatan kaki atau catatan akhir terdeteksi. Periksa kembali isi, posisi, dan tautan catatan hasil impor.',
+      'Struktur tabel yang kompleks terdeteksi. Periksa kembali susunan baris, kolom, dan sel hasil impor.',
+    ])
+  })
+
+  it('returns complex-table warnings with the imported DOCX result', async () => {
+    const archive = await JSZip.loadAsync(readFileSync(path.resolve(process.cwd(), 'src/tests/fixtures/docx/title-style.docx')))
+    const documentFile = archive.file('word/document.xml')
+    if (!documentFile) throw new Error('DOCX fixture is missing word/document.xml')
+    const documentXml = await documentFile.async('string')
+    archive.file('word/document.xml', documentXml.replace('</w:body>', '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body>'))
+
+    const imported = await importDocxSubmission(fileLike('complex-table.docx', await archive.generateAsync({ type: 'nodebuffer' })))
+
+    expect(imported.warnings).toContain('Struktur tabel yang kompleks terdeteksi. Periksa kembali susunan baris, kolom, dan sel hasil impor.')
+  })
+
+  it('warns on footnote and endnote references in a complete DOCX package', async () => {
+    const archive = await JSZip.loadAsync(readFileSync(path.resolve(process.cwd(), 'src/tests/fixtures/docx/title-style.docx')))
+    const documentFile = archive.file('word/document.xml')
+    const contentTypesFile = archive.file('[Content_Types].xml')
+    const relationshipsFile = archive.file('word/_rels/document.xml.rels')
+    if (!documentFile || !contentTypesFile || !relationshipsFile) throw new Error('DOCX fixture is missing required package parts')
+
+    const documentXml = await documentFile.async('string')
+    const contentTypesXml = await contentTypesFile.async('string')
+    const relationshipsXml = await relationshipsFile.async('string')
+    archive.file('word/document.xml', documentXml.replace('</w:body>', '<w:p><w:r><w:footnoteReference w:id="1"/><w:endnoteReference w:id="1"/></w:r></w:p></w:body>'))
+    archive.file('word/footnotes.xml', '<?xml version="1.0" encoding="UTF-8"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:id="1"><w:p><w:r><w:t>Catatan kaki sumber.</w:t></w:r></w:p></w:footnote></w:footnotes>')
+    archive.file('word/endnotes.xml', '<?xml version="1.0" encoding="UTF-8"?><w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="1"><w:p><w:r><w:t>Catatan akhir sumber.</w:t></w:r></w:p></w:endnote></w:endnotes>')
+    archive.file('[Content_Types].xml', contentTypesXml.replace('</Types>', '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/><Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/></Types>'))
+    archive.file('word/_rels/document.xml.rels', relationshipsXml.replace('</Relationships>', '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/><Relationship Id="rIdEndnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/></Relationships>'))
+
+    const imported = await importDocxSubmission(fileLike('footnotes-endnotes.docx', await archive.generateAsync({ type: 'nodebuffer' })))
+
+    expect(imported.warnings).toContain('Catatan kaki atau catatan akhir terdeteksi. Periksa kembali isi, posisi, dan tautan catatan hasil impor.')
+    expect(imported.html).toContain('<p>Pembuka artikel')
   })
 
   it('extracts a Word Title into the separate title and keeps the body semantic', async () => {
@@ -181,17 +232,35 @@ describe('DOCX writing import', () => {
     expect(result.html).toContain('<figcaption>Keterangan foto</figcaption>')
     expect(result.html).not.toContain('data:image')
     expect(result.html).not.toContain('base64')
-    expect(result.warnings.some((warning) => warning.includes('tidak memiliki teks alternatif'))).toBe(true)
+    expect(result.blockingImageFailures.some((failure) => failure.message.includes('tidak memiliki teks alternatif'))).toBe(true)
+    expect(result.html).toContain(result.blockingImageFailures[0].marker)
+    expect(result.html).not.toContain('docx-image-failure.invalid')
   })
 
-  it('returns a warning instead of failing text import when image upload fails', async () => {
+  it('skips embedded images larger than the PRD 5 MiB per-image limit', async () => {
+    const zip = await JSZip.loadAsync(readFileSync(path.resolve(process.cwd(), 'src/tests/fixtures/docx/images-and-caption.docx')))
+    const oversized = Buffer.alloc(MAX_DOCX_IMAGE_BYTES + 1, 1)
+    for (const name of Object.keys(zip.files).filter((entry) => entry.startsWith('word/media/'))) zip.file(name, oversized)
+    const document = await zip.generateAsync({ type: 'nodebuffer' })
+
+    const result = await importDocxSubmission(fileLike('oversized-images.docx', document))
+
+    expect(storageService.uploadDocxImportImage).not.toHaveBeenCalled()
+    expect(result.blockingImageFailures.some((failure) => failure.message.includes('5 MiB per gambar'))).toBe(true)
+    expect(result.html).toContain(result.blockingImageFailures[0].marker)
+    expect(result.html).not.toContain('data:image')
+  })
+
+  it('keeps text import editable but marks failed image uploads as submit blockers', async () => {
     storageService.uploadDocxImportImage.mockRejectedValueOnce(new Error('storage unavailable'))
     const result = await importDocxSubmission(fixture('images-and-caption.docx'))
 
     expect(result.title).toBe('Artikel bergambar.')
     expect(result.html).toContain('alt="Gambar ketiga"')
     expect(result.html).not.toContain('data:image')
-    expect(result.warnings.some((warning) => warning.includes('gagal diunggah'))).toBe(true)
+    expect(result.blockingImageFailures.some((failure) => failure.message.includes('gagal disimpan'))).toBe(true)
+    expect(result.html).toContain(result.blockingImageFailures[0].marker)
+    expect(result.html).not.toContain('storage unavailable')
   })
 
   it('rolls back images already uploaded when a later normalization step fails', async () => {

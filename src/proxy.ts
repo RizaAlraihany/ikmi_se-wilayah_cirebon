@@ -20,6 +20,9 @@ function hasSessionCookie(req: Request) {
  */
 export default function proxy(req: NextRequest) {
   const startedAt = Date.now()
+  const requestId = crypto.randomUUID()
+  const requestHeaders = new Headers(req.headers)
+  requestHeaders.set('x-request-id', requestId)
   const hostname = (req.headers.get('host') ?? req.nextUrl.hostname).split(':')[0].toLowerCase()
   const isLoggedIn = hasSessionCookie(req)
   const isAuthRoute = req.nextUrl.pathname.startsWith('/login')
@@ -30,7 +33,6 @@ export default function proxy(req: NextRequest) {
     '/admin/kaderisasi',
     '/admin/membership',
     '/admin/complaints',
-    '/admin/notifications',
     '/admin/operations',
     '/admin/cms/analytics',
   ]
@@ -47,22 +49,31 @@ export default function proxy(req: NextRequest) {
     'dashboard.ikmicirebon.or.id',
     'dashboard-ikmicirebon.vercel.app',
   ])
-  const logRequest = (status: number) => {
+  const logRequest = (status?: number) => {
     logger.request({
       method: req.method,
       path: req.nextUrl.pathname,
+      requestId,
       status,
       durationMs: Date.now() - startedAt,
     })
   }
 
+  const withRequestId = <T extends Response>(response: T) => {
+    response.headers.set('x-request-id', requestId)
+    return response
+  }
+  const continueWithRequestId = () => withRequestId(NextResponse.next({
+    request: { headers: requestHeaders },
+  }))
+
   if (isApiRoute) {
-    logRequest(200)
-    return
+    logRequest()
+    return continueWithRequestId()
   }
   const withNoIndex = <T extends Response>(response: T) => {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
-    return response
+    return withRequestId(response)
   }
 
   // Request Pamflet is a public-tool entry point on the same application.
@@ -74,6 +85,7 @@ export default function proxy(req: NextRequest) {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          'X-Request-Id': requestId,
         },
       })
       logRequest(200)
@@ -81,16 +93,16 @@ export default function proxy(req: NextRequest) {
     }
     const requestUrl = req.nextUrl.clone()
     requestUrl.pathname = `/request-pamflet${requestUrl.pathname}`
-    const response = NextResponse.rewrite(requestUrl)
+    const response = NextResponse.rewrite(requestUrl, { request: { headers: requestHeaders } })
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
-    logRequest(200)
-    return response
+    logRequest()
+    return withRequestId(response)
   }
 
   if (req.nextUrl.pathname.startsWith('/request-pamflet')) {
-    const response = NextResponse.next()
+    const response = continueWithRequestId()
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
-    logRequest(200)
+    logRequest()
     return response
   }
 
@@ -114,14 +126,16 @@ export default function proxy(req: NextRequest) {
   }
 
   if (isAuthRoute) {
-    logRequest(200)
-    return withNoIndex(NextResponse.next())
+    logRequest()
+    return withNoIndex(continueWithRequestId())
   }
 
   if (isDashboardRoute) {
     if (!isLoggedIn) {
       logRequest(302)
-      return withNoIndex(NextResponse.redirect(new URL('/login', req.nextUrl)))
+      const loginUrl = new URL('/login', req.nextUrl)
+      loginUrl.searchParams.set('callbackUrl', req.nextUrl.pathname)
+      return withNoIndex(NextResponse.redirect(loginUrl))
     }
 
     if (deprecatedDashboardPrefixes.some((prefix) => req.nextUrl.pathname.startsWith(prefix))) {
@@ -129,19 +143,14 @@ export default function proxy(req: NextRequest) {
       return withNoIndex(NextResponse.redirect(new URL('/admin', req.nextUrl)))
     }
 
-    const requestHeaders = new Headers(req.headers)
     requestHeaders.set('x-dashboard-pathname', req.nextUrl.pathname)
 
-    logRequest(200)
-    return withNoIndex(NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    }))
+    logRequest()
+    return withNoIndex(continueWithRequestId())
   }
 
-  logRequest(200)
-  return
+  logRequest()
+  return continueWithRequestId()
 }
 
 export const config = {

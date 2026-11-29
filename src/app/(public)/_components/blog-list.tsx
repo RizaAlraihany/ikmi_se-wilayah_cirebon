@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ArrowRight, BookOpen, ChevronDown, FileText, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { publicationPath } from '@/features/blog/publication-routes'
+import { getPublicationExcerpt } from '@/features/blog/publication-excerpt'
 import { publicPlainText } from '@/features/public/public-text'
 
 type Post = {
@@ -30,7 +31,7 @@ function stripHtml(content: string) {
 }
 
 function getPreview(post: Post) {
-  return stripHtml(post.excerpt || post.content)
+  return getPublicationExcerpt(post.excerpt, post.content, post.title)
 }
 
 function formatDate(date: Date | null) {
@@ -124,9 +125,12 @@ export function BlogList({ initialPosts, initialCategory = 'Semua' }: { initialP
         <div className="publication-content-grid grid gap-6 lg:grid-cols-12 lg:gap-8 xl:gap-10">
           <article className="min-w-0 lg:col-span-7">
             <p className="publication-content-kicker">Pilihan terbaru</p>
-            <Link className="publication-featured-card group block" href={publicationPath(featuredPost.slug)}>
-              <div className="publication-featured-media relative aspect-[4/3] w-full overflow-hidden bg-surface-alt sm:aspect-[16/9]">
-                {featuredPost.thumbnailUrl ? (
+            <Link
+              className={`publication-featured-card group block${featuredPost.thumbnailUrl ? '' : ' publication-featured-card--text-only'}`}
+              href={publicationPath(featuredPost.slug)}
+            >
+              {featuredPost.thumbnailUrl ? (
+                <div className="publication-featured-media relative aspect-[4/3] w-full overflow-hidden bg-surface-alt sm:aspect-[16/9]">
                   <Image
                     src={featuredPost.thumbnailUrl}
                     alt={featuredPost.title}
@@ -135,12 +139,8 @@ export function BlogList({ initialPosts, initialCategory = 'Semua' }: { initialP
                     sizes="(min-width: 1024px) 58vw, 100vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none"
                   />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-primary">
-                    <BookOpen className="h-12 w-12 text-accent" aria-hidden="true" />
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : null}
               <div className="publication-featured-content">
                 <span className="public-section-kicker">{featuredPost.category.name}</span>
                 <h2 className="publication-card-title mt-2 font-heading text-2xl font-bold leading-tight text-textmain transition-colors group-hover:text-accent sm:text-3xl md:text-4xl">

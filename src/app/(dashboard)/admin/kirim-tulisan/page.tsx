@@ -46,7 +46,7 @@ export default async function KaryaTulisDashboardPage() {
               </div>
               <Badge tone={tone[item.status]}>{item.status.replaceAll('_', ' ')}</Badge>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">{item.versions.map((version) => <ButtonLink key={version.versionNumber} href={`/api/private/karya-tulis/${item.id}?version=${version.versionNumber}`} target="_blank" variant="outline" size="sm">Berkas V{version.versionNumber}</ButtonLink>)}<WritingReviewActions id={item.id} status={item.status} articleDraftId={item.articleDraft?.id} /></div>
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4"><ButtonLink href={`/admin/kirim-tulisan/${item.id}`} variant="outline" size="sm">Tinjau isi</ButtonLink>{item.versions.map((version) => <ButtonLink key={version.versionNumber} href={`/api/private/karya-tulis/${item.id}?version=${version.versionNumber}`} target="_blank" variant="outline" size="sm">Berkas V{version.versionNumber}</ButtonLink>)}<WritingReviewActions id={item.id} status={item.status} articleDraftId={item.articleDraft?.id} /></div>
           </article>
         ))}
         {submissions.length === 0 ? <p className="glass-subtle rounded-xl p-5 text-sm text-text-secondary">Belum ada Karya Tulis.</p> : null}
@@ -64,7 +64,7 @@ export default async function KaryaTulisDashboardPage() {
                 <td className="px-6 py-4 text-text-secondary">{item.authorName ?? '-'}</td>
                 <td className="px-6 py-4 text-text-secondary"><div className="flex flex-wrap gap-1">{item.versions.map((version) => <ButtonLink key={version.versionNumber} href={`/api/private/karya-tulis/${item.id}?version=${version.versionNumber}`} target="_blank" variant="ghost" size="sm">V{version.versionNumber}</ButtonLink>)}</div></td>
                 <td className="px-6 py-4"><Badge tone={tone[item.status]}>{item.status.replaceAll('_', ' ')}</Badge></td>
-                <td className="px-6 py-4"><div className="flex justify-end gap-2"><WritingReviewActions id={item.id} status={item.status} articleDraftId={item.articleDraft?.id} /></div></td>
+                <td className="px-6 py-4"><div className="flex justify-end gap-2"><ButtonLink href={`/admin/kirim-tulisan/${item.id}`} variant="outline" size="sm">Tinjau isi</ButtonLink><WritingReviewActions id={item.id} status={item.status} articleDraftId={item.articleDraft?.id} /></div></td>
               </tr>
             ))}
             {submissions.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-text-secondary">Belum ada Karya Tulis.</td></tr> : null}

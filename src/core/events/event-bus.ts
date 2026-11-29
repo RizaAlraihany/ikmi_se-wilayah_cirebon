@@ -1,5 +1,6 @@
 import { EventName, EventMap, EventHandler } from './event-types'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 
 class EventBus {
   private handlers: { [K in EventName]?: EventHandler<K>[] } = {}
@@ -25,7 +26,7 @@ class EventBus {
         try {
           await handler(payload)
         } catch (error) {
-          logger.error(error, { event })
+          await logRequestError(error, { event })
         }
       }
     }

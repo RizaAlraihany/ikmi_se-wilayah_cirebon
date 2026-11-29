@@ -12,8 +12,9 @@ import { userQueries } from '@/features/users/queries'
 import { postQueries } from '@/features/blog/queries'
 import { registrationQueries } from '@/features/registration/queries'
 import { prisma } from '@/core/database/prisma'
+import { currentActivePeriodOrder } from '@/features/organization/period-selection'
 import { cabinetConfigKey, cabinetSchema } from '@/features/organization/cabinet'
-import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { OverviewActivityChart } from './overview-activity-chart'
 
 export const dynamic = 'force-dynamic'
@@ -49,7 +50,7 @@ export default async function AdminDashboardPage() {
   try {
     return await renderAdminDashboardPage()
   } catch (error) {
-    logger.error(error, { scope: 'dashboard.admin', phase: 'render' })
+    await logRequestError(error, { workflow: 'dashboard.admin.render' })
     throw error
   }
 }
@@ -66,7 +67,7 @@ async function renderAdminDashboardPage() {
 
   const activePeriod = await prisma.period.findFirst({
     where: { status: 'ACTIVE', deletedAt: null },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    orderBy: currentActivePeriodOrder(),
   })
   const periodMetrics = activePeriod && canAccessOrganization
     ? await getPeriodMetrics(activePeriod.id)
@@ -163,13 +164,6 @@ async function renderAdminDashboardPage() {
   const compactOrganizationMobile = roleId === 'admin_organization' && !canManageSystem
   const compactKomdigiMobile = roleId === 'admin_komdigi' && !canManageSystem
   const organizationQuickActions = [
-    {
-      title: 'Kegiatan',
-      description: 'Susun program kerja dan jadwal pelaksanaan.',
-      href: '/admin/programs',
-      icon: Megaphone,
-      metric: `${periodMetrics?.programCount ?? 0} data`,
-    },
     {
       title: 'Agenda',
       description: 'Atur jadwal kegiatan terdekat.',

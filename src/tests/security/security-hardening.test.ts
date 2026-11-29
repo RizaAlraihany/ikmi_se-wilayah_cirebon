@@ -267,7 +267,7 @@ describe('Phase 22 — Security Hardening', () => {
   describe('deny by default', () => {
     it('document archive operations check permission before operation', () => {
       const source = readSource('src/features/document-archives/actions.ts')
-      expect(source).toMatch(/permission|can\(|requireAuth|auth\(/i)
+      expect(source).toMatch(/permission|can\(|requireAuth|requireSuperAdmin|auth\(/i)
     })
 
     it('program mutations check authorization before database write', () => {

@@ -118,16 +118,16 @@ class FonnteProvider implements WAProvider {
 // ─── Noop Provider (untuk dev/test tanpa kredensial WA) ───────────────────────
 
 class NoopWAProvider implements WAProvider {
-  async sendMessage(msg: WAMessage): Promise<WAResult> {
+  async sendMessage(): Promise<WAResult> {
     if (process.env.WA_DEBUG === 'true') {
-      console.log(`[WA Noop] Send to recipient ending ${msg.to.slice(-4)} (${msg.message.length} chars)`)
+      console.log('[WA Noop] Message suppressed by the noop provider.')
     }
     return { success: true, provider: 'noop' }
   }
 
   async sendBulk(messages: WAMessage[]): Promise<WAResult[]> {
     if (process.env.WA_DEBUG === 'true') {
-      console.log(`[WA Noop] Bulk send to ${messages.length} recipients`)
+      console.log(`[WA Noop] ${messages.length} messages suppressed by the noop provider.`)
     }
     return messages.map(() => ({ success: true, provider: 'noop' }))
   }

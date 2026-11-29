@@ -7,12 +7,15 @@ import mammoth from 'mammoth'
 import * as parse5 from 'parse5'
 import type { DefaultTreeAdapterTypes } from 'parse5'
 import { env } from '@/core/config/env'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { sanitizeArticleHtml } from '@/features/blog/article-html'
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE, validateDocumentSignature, validateImageSignature } from '@/core/storage/file-validator'
+import { ALLOWED_IMAGE_TYPES, validateDocumentSignature, validateImageSignature } from '@/core/storage/file-validator'
 import { getDocxImportPublicIdFromUrl, getDocxImportSessionIdFromUrl, isDocxImportSessionId, isDocxImportTemporaryUrl, isOwnedDocxImportPublicId, storageService } from '@/core/storage/storage-service'
 
 export const MAX_DOCX_ENTRIES = 500
 export const MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+export const MAX_DOCX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_DOCX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024
 export const MAX_IMPORTED_HTML_LENGTH = 1_000_000
 export const MAX_IMPORTED_IMAGES = 20
 export const DOCX_IMPORT_STALE_AFTER_MS = 24 * 60 * 60 * 1000
@@ -29,6 +32,7 @@ export type DocxImportResult = {
   excerpt?: string
   html: string
   warnings: string[]
+  blockingImageFailures: Array<{ marker: string; message: string }>
   importSessionId: string
   importAssetManifest: string
   importedImages: Array<{ publicId: string; url: string }>
@@ -117,7 +121,7 @@ export async function cleanupStaleDocxImportAssets(protectedPublicIds: string[] 
   } catch (error) {
     // Stale cleanup is opportunistic; an unavailable cleanup API must not
     // prevent a user from importing a document. The next import retries it.
-    console.error('Stale DOCX import image cleanup failed:', error)
+    await logRequestError(error, { workflow: 'writing.docx_stale_cleanup' })
   }
 }
 
@@ -223,8 +227,34 @@ function setParent(node: HtmlNode, parent: HtmlParent) {
 
 function textContent(node: HtmlNode): string {
   if (isTextNode(node)) return node.value
+  if (isElement(node) && hasClass(node, 'docx-image-failure')) return ''
   if (!('childNodes' in node)) return ''
   return node.childNodes.map(textContent).join('')
+}
+
+function replaceFailedDocxImages(root: parse5.DefaultTreeAdapterTypes.DocumentFragment, failures: Array<{ sourceToken: string; marker: string }>) {
+  if (!failures.length) return
+  const markers = new Map(failures.map((failure) => [failure.sourceToken, failure.marker]))
+  const visit = (parent: HtmlParent) => {
+    for (let index = 0; index < parent.childNodes.length; index += 1) {
+      const node = parent.childNodes[index]
+      if (isElement(node) && node.tagName === 'img') {
+        const marker = markers.get(getAttribute(node, 'src'))
+        if (marker) {
+          const placeholderRoot = parse5.parseFragment('<span class="docx-image-failure"></span>')
+          const placeholder = placeholderRoot.childNodes.find(isElement)
+          if (!placeholder) continue
+          const markerText = parse5.defaultTreeAdapter.createTextNode(marker)
+          parse5.defaultTreeAdapter.appendChild(placeholder, markerText)
+          setParent(placeholder, parent)
+          parent.childNodes[index] = placeholder
+          continue
+        }
+      }
+      if (isElement(node) && node.childNodes.length) visit(node)
+    }
+  }
+  visit(root)
 }
 
 function normalizedText(value: string) {
@@ -353,14 +383,37 @@ async function rollbackImportedImages(sessionId: string, publicIds: string[]) {
   try {
     await storageService.deleteDocxImportAssets(sessionId)
   } catch (cleanupError) {
-    console.error('DOCX import image cleanup failed:', cleanupError)
-    await Promise.all(publicIds.map((publicId) => storageService.deleteFile(publicId, 'image', 'upload').catch((fallbackError) => {
-      console.error('DOCX import image fallback cleanup failed:', fallbackError)
-    })))
+    await logRequestError(cleanupError, { workflow: 'writing.docx_image_cleanup' })
+    await Promise.all(publicIds.map(async (publicId) => {
+      try {
+        await storageService.deleteFile(publicId, 'image', 'upload')
+      } catch (fallbackError) {
+        await logRequestError(fallbackError, { workflow: 'writing.docx_image_fallback_cleanup' })
+      }
+    }))
   }
 }
 
-async function validateDocxPackage(buffer: Buffer) {
+export function getDocxImportStructureWarnings(documentXml: string) {
+  const warnings: string[] = []
+  if (/<w:(?:footnote|endnote)Reference\b/.test(documentXml)) {
+    warnings.push('Catatan kaki atau catatan akhir terdeteksi. Periksa kembali isi, posisi, dan tautan catatan hasil impor.')
+  }
+
+  const tables = [...documentXml.matchAll(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>/g)]
+  const hasComplexTable = tables.some(([tableXml]) =>
+    (tableXml.match(/<w:tbl\b/g)?.length ?? 0) > 1
+    || /<w:(?:gridSpan|vMerge)\b/.test(tableXml)
+    || /<w:tblLayout\b[^>]*w:type=["']fixed["']/.test(tableXml),
+  )
+  if (hasComplexTable) {
+    warnings.push('Struktur tabel yang kompleks terdeteksi. Periksa kembali susunan baris, kolom, dan sel hasil impor.')
+  }
+
+  return warnings
+}
+
+async function validateDocxPackage(buffer: Buffer): Promise<string[]> {
   let zip: JSZip
   try {
     zip = await JSZip.loadAsync(buffer, { checkCRC32: true })
@@ -389,9 +442,13 @@ async function validateDocxPackage(buffer: Buffer) {
     }
   }
 
-  if (!zip.file('[Content_Types].xml') || !zip.file('word/document.xml')) {
+  const documentFile = zip.file('word/document.xml')
+  if (!zip.file('[Content_Types].xml') || !documentFile) {
     throw new DocxImportError('Dokumen tidak memiliki struktur DOCX yang lengkap.')
   }
+
+  const documentXml = await documentFile.async('string')
+  return getDocxImportStructureWarnings(documentXml)
 }
 
 function docxStyleMap() {
@@ -428,9 +485,18 @@ export async function importDocxSubmission(file: File): Promise<DocxImportResult
   const signature = await validateDocumentSignature(file)
   if (!signature.valid) throw new DocxImportError(signature.error || 'File DOCX tidak valid.')
   const buffer = Buffer.from(await file.arrayBuffer())
-  await validateDocxPackage(buffer)
-  const warnings: string[] = []
+  const warnings = await validateDocxPackage(buffer)
+  const blockingImageFailures: DocxImportResult['blockingImageFailures'] = []
+  const failedImages: Array<{ sourceToken: string; marker: string }> = []
+  const markImageFailure = (index: number, message: string) => {
+    const marker = `[Gambar ke-${index} tidak terimpor. Ganti gambar atau hapus penanda ini sebelum mengirim.]`
+    const sourceToken = `https://docx-image-failure.invalid/${randomUUID()}`
+    blockingImageFailures.push({ marker, message })
+    failedImages.push({ sourceToken, marker })
+    return { src: sourceToken }
+  }
   let imageCount = 0
+  let importedImageBytes = 0
   const importSessionId = randomUUID()
   const importedImages: Array<{ publicId: string; url: string }> = []
   const uploadedPublicIds: string[] = []
@@ -445,33 +511,37 @@ export async function importDocxSubmission(file: File): Promise<DocxImportResult
         convertImage: mammoth.images.imgElement(async (image) => {
           imageCount += 1
           if (imageCount > MAX_IMPORTED_IMAGES) {
-            warnings.push('Gambar ke-' + imageCount + ' dilewati karena batas ' + MAX_IMPORTED_IMAGES + ' gambar tercapai.')
-            return { src: '' }
+            return markImageFailure(imageCount, `Gambar ke-${imageCount} melewati batas ${MAX_IMPORTED_IMAGES} gambar yang dapat diimpor.`)
           }
           const altText = (((image as typeof image & { altText?: string }).altText) || '').trim()
           if (!altText) {
-            warnings.push('Gambar ke-' + imageCount + ' dilewati karena tidak memiliki teks alternatif. Tambahkan alt text secara manual jika diperlukan.')
-            return { src: '' }
+            return markImageFailure(imageCount, `Gambar ke-${imageCount} tidak memiliki teks alternatif dan perlu diganti atau dihapus.`)
           }
           if (!ALLOWED_IMAGE_TYPES.includes(image.contentType)) {
-            warnings.push('Gambar ke-' + imageCount + ' dilewati karena formatnya tidak didukung.')
-            return { src: '' }
+            return markImageFailure(imageCount, `Format gambar ke-${imageCount} tidak didukung; gunakan JPEG, PNG, atau WebP.`)
           }
           try {
             const imageBuffer = await image.readAsBuffer()
-            if (imageBuffer.byteLength > MAX_IMAGE_SIZE) throw new Error('Ukuran gambar melebihi 10 MB.')
+            if (imageBuffer.byteLength > MAX_DOCX_IMAGE_BYTES) {
+              return markImageFailure(imageCount, `Gambar ke-${imageCount} melebihi batas 5 MiB per gambar.`)
+            }
+            if (importedImageBytes + imageBuffer.byteLength > MAX_DOCX_TOTAL_IMAGE_BYTES) {
+              return markImageFailure(imageCount, `Gambar ke-${imageCount} membuat total gambar melebihi batas 20 MiB.`)
+            }
+            importedImageBytes += imageBuffer.byteLength
             const imageBytes = new Uint8Array(imageBuffer.byteLength)
             imageBytes.set(imageBuffer)
             const imageFile = new File([imageBytes.buffer], 'docx-image-' + imageCount + '.' + (image.contentType.split('/')[1] || 'bin'), { type: image.contentType })
             const validation = await validateImageSignature(imageFile)
-            if (!validation.valid) throw new Error(validation.error || 'Signature gambar tidak valid.')
+            if (!validation.valid) {
+              return markImageFailure(imageCount, `Isi gambar ke-${imageCount} tidak valid; pilih gambar lain atau hapus penandanya.`)
+            }
             const uploaded = await storageService.uploadDocxImportImage(imageFile, importSessionId)
             uploadedPublicIds.push(uploaded.publicId)
             importedImages.push({ publicId: uploaded.publicId, url: uploaded.secureUrl })
             return { src: uploaded.secureUrl }
-          } catch (error) {
-            warnings.push('Gambar ke-' + imageCount + ' dilewati karena gagal diunggah: ' + (error instanceof Error ? error.message : 'kesalahan tidak diketahui'))
-            return { src: '' }
+          } catch {
+            return markImageFailure(imageCount, `Gambar ke-${imageCount} gagal disimpan. Periksa koneksi atau tambahkan gambar pengganti.`)
           }
         }),
       },
@@ -481,6 +551,7 @@ export async function importDocxSubmission(file: File): Promise<DocxImportResult
     if (errors.length) throw new DocxImportError('Struktur DOCX tidak dapat dibaca dengan aman.')
     warnings.push(...result.messages.filter((message) => message.type === 'warning').map((message) => message.message))
     const root = parse5.parseFragment(result.value)
+    replaceFailedDocxImages(root, failedImages)
     const normalized = normalizeBody(root)
     if (!normalized.title && !normalized.html.trim()) {
       throw new DocxImportError('Dokumen DOCX tidak memiliki konten yang dapat diimpor.')
@@ -488,6 +559,7 @@ export async function importDocxSubmission(file: File): Promise<DocxImportResult
     return {
       ...normalized,
       warnings: [...new Set(warnings)],
+      blockingImageFailures,
       importSessionId,
       importAssetManifest: createDocxImportAssetManifest(importSessionId, importedImages.map((image) => ({ publicId: image.publicId, url: image.url }))),
       importedImages,

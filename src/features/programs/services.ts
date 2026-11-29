@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
-import { isOrganizationAdminRole, isSuperAdminRole } from '@/core/auth/roles'
-import { requirePermissionForUser } from '@/core/authorization/guards'
+import { isSuperAdminRole } from '@/core/auth/roles'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { prisma } from '@/core/database/prisma'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import {
@@ -10,12 +10,8 @@ import {
   programUpdateSchema,
 } from './schemas'
 
-async function requireProgramManager(actorId: string, permission: string) {
-  const actor = await requirePermissionForUser(actorId, permission)
-  if (!isSuperAdminRole(actor.roleId) && !isOrganizationAdminRole(actor.roleId)) {
-    throw new ForbiddenError('Hanya Admin Organisasi yang dapat mengelola Program.')
-  }
-  return actor
+async function requireProgramManager(actorId: string) {
+  return requireSuperAdminForUser(actorId)
 }
 
 async function ensureMemberExists(memberId: string | null | undefined) {
@@ -101,7 +97,7 @@ async function wouldCreateProgramRelationshipCycle(sourceProgramId: string, targ
 
 export const programService = {
   async create(input: unknown, actorId: string) {
-    const actor = await requireProgramManager(actorId, 'program.create')
+    const actor = await requireProgramManager(actorId)
     const data = programCreateSchema.parse(input)
     const references = await validateProgramReferences(data)
     assertProgramUnitScope(actor, data.organizationalUnitId)
@@ -147,7 +143,7 @@ export const programService = {
   },
 
   async update(id: string, input: unknown, actorId: string) {
-    const actor = await requireProgramManager(actorId, 'program.update')
+    const actor = await requireProgramManager(actorId)
     const data = programUpdateSchema.parse(input)
     const current = await prisma.program.findFirst({ where: { id, deletedAt: null } })
     if (!current) throw new NotFoundError('Program tidak ditemukan.')
@@ -212,7 +208,7 @@ export const programService = {
   },
 
   async setStatusOverride(id: string, input: unknown, actorId: string) {
-    const actor = await requireProgramManager(actorId, 'program.update')
+    const actor = await requireProgramManager(actorId)
     const data = programStatusOverrideSchema.parse(input)
     const current = await prisma.program.findFirst({ where: { id, deletedAt: null } })
     if (!current) throw new NotFoundError('Program tidak ditemukan.')
@@ -231,7 +227,7 @@ export const programService = {
   },
 
   async archive(id: string, actorId: string) {
-    const actor = await requireProgramManager(actorId, 'program.delete')
+    const actor = await requireProgramManager(actorId)
     const current = await prisma.program.findFirst({ where: { id, deletedAt: null } })
     if (!current) throw new NotFoundError('Program tidak ditemukan.')
     assertProgramUnitScope(actor, current.departmentId)
@@ -245,7 +241,7 @@ export const programService = {
   },
 
   async linkRelationship(sourceProgramId: string, input: unknown, actorId: string) {
-    const actor = await requireProgramManager(actorId, 'program.update')
+    const actor = await requireProgramManager(actorId)
     const data = programRelationshipSchema.parse(input)
     if (sourceProgramId === data.targetProgramId) throw new ValidationError('Program tidak dapat dihubungkan dengan dirinya sendiri.')
     const [source, target] = await Promise.all([

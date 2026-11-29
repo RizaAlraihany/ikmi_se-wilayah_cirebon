@@ -84,12 +84,25 @@ describe('login action', () => {
     ).resolves.toEqual({ error: 'Terlalu banyak percobaan login. Silakan coba lagi nanti.' })
   })
 
-  it('uses the fixed dashboard destination instead of accepting an external callback', async () => {
+  it('returns to the requested internal dashboard route after successful login', async () => {
     await loginAction({
       email: 'admin@example.test',
       password: 'correct-password',
-      callbackUrl: 'https://evil.example',
-    } as never)
+    }, '/admin/campaign/pages')
+
+    expect(signIn).toHaveBeenCalledWith('credentials', {
+      email: 'admin@example.test',
+      password: 'correct-password',
+      redirect: false,
+    })
+    expect(redirect).toHaveBeenCalledWith('/admin/campaign/pages')
+  })
+
+  it('rejects an external callback and falls back to the dashboard home', async () => {
+    await loginAction({
+      email: 'admin@example.test',
+      password: 'correct-password',
+    }, 'https://evil.example')
 
     expect(signIn).toHaveBeenCalledWith('credentials', {
       email: 'admin@example.test',

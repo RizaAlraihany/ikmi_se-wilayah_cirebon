@@ -219,7 +219,7 @@ export function PostForm({
       <Field label="Slug URL" htmlFor="slug" error={errors.slug?.message}>
         <div className="grid gap-2 sm:grid-cols-[auto_1fr]">
           <span className="inline-flex h-11 items-center rounded-xl bg-background px-4 text-sm font-medium text-muted ring-1 ring-line">
-            ikmicirebon.web.id/publikasi/kategori/
+            ikmicirebon.web.id/publikasi/
           </span>
           <Input id="slug" {...register('slug')} type="text" disabled={isSubmitting} />
         </div>

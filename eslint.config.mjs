@@ -8,6 +8,13 @@ const compat = new FlatCompat({ baseDirectory: currentDirectory })
 const eslintConfig = [
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
   {
+    files: ['**/*.cjs'],
+    rules: {
+      // CommonJS files must use require(); the TypeScript rule is inapplicable here.
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
     ignores: [
       '.next/**',
       '.next-*/**',

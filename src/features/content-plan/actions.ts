@@ -4,6 +4,7 @@ import { ContentPlanStatus } from '@prisma/client'
 import { revalidatePath } from 'next/cache'
 import { ZodError } from 'zod'
 import { AppError } from '@/core/errors/custom-errors'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { requireContentPlanActor } from './access'
 import { parseJakartaContentDatetime } from './domain'
 import { contentPlanService } from './services'
@@ -35,10 +36,10 @@ function formInput(formData: FormData) {
   }
 }
 
-function safeActionError(error: unknown) {
+async function safeActionError(error: unknown) {
   if (error instanceof ZodError) return error.issues[0]?.message || 'Data Content Plan tidak valid.'
   if (error instanceof AppError && error.statusCode < 500) return error.message
-  console.error('Content Plan action failed.', error)
+  await logRequestError(error, { workflow: 'content_plan.action' })
   return 'Content Plan belum dapat disimpan. Coba lagi.'
 }
 
@@ -75,7 +76,7 @@ export async function convertPamfletRequestToContentPlanAction(requestId: string
       month: Number.isNaN(publishDate.getTime()) ? null : value(formData, 'publishDate').slice(0, 7),
     }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }
 
@@ -87,7 +88,7 @@ export async function createContentPlanAction(formData: FormData) {
     revalidateContentPlan()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }
 
@@ -98,7 +99,7 @@ export async function updateContentPlanAction(id: string, formData: FormData) {
     revalidateContentPlan()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }
 
@@ -110,6 +111,6 @@ export async function updateContentPlanStatusAction(id: string, status: ContentP
     revalidateContentPlan()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }

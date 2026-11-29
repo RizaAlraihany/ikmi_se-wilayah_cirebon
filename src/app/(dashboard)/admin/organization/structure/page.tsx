@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { getCurrentStructurePeriod } from '@/features/public/public-structure'
 import { AssignStructureForm } from './assign-structure-form'
 import { RemoveAssignmentButton } from './remove-assignment-button'
+import { AssignmentOrderForm } from './assignment-order-form'
 
 export const metadata: Metadata = {
   title: 'Struktur Kepengurusan - Admin',
@@ -44,6 +45,7 @@ export default async function AdminStructurePage() {
       },
       select: {
         id: true,
+        sortOrder: true,
         user: { select: { id: true, name: true, email: true, photoUrl: true } },
         member: { select: { id: true, fullName: true, photoUrl: true } },
         department: { select: { id: true, name: true, unitType: true } },
@@ -124,6 +126,11 @@ export default async function AdminStructurePage() {
                       <span>{assignment.department.name}</span>
                       <Badge variant="outline" className="h-5 text-[10px]">{assignment.department.unitType}</Badge>
                     </div>
+                    <AssignmentOrderForm
+                      assignmentId={assignment.id}
+                      memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'}
+                      initialOrder={assignment.sortOrder}
+                    />
                   </article>
                 ))}
               </div>
@@ -134,6 +141,7 @@ export default async function AdminStructurePage() {
                     <th className="px-4 py-3 font-medium">Pengurus</th>
                     <th className="px-4 py-3 font-medium">Unit / Departemen</th>
                     <th className="px-4 py-3 font-medium">Jabatan</th>
+                    <th className="px-4 py-3 font-medium">Urutan tampil</th>
                     <th className="px-4 py-3 font-medium text-right">Aksi</th>
                   </tr>
                 </thead>
@@ -160,6 +168,13 @@ export default async function AdminStructurePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">{assignment.position.name}</td>
+                      <td className="px-4 py-3">
+                        <AssignmentOrderForm
+                          assignmentId={assignment.id}
+                          memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'}
+                          initialOrder={assignment.sortOrder}
+                        />
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <RemoveAssignmentButton assignmentId={assignment.id} memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'} />
                       </td>

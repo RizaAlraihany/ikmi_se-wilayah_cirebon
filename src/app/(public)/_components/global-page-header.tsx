@@ -10,6 +10,7 @@ export type GlobalPageHeaderBreadcrumbItem = {
 export type GlobalPageHeaderProps = {
   items: GlobalPageHeaderBreadcrumbItem[]
   title: ReactNode
+  titleAccessibleLabel?: string
   description?: ReactNode
   eyebrow?: string
   image?: string | null
@@ -30,6 +31,7 @@ const DEFAULT_HEADER_IMAGE =
 export function GlobalPageHeader({
   items,
   title,
+  titleAccessibleLabel,
   description,
   eyebrow,
   image = DEFAULT_HEADER_IMAGE,
@@ -60,7 +62,12 @@ export function GlobalPageHeader({
         <div className={`global-page-header__layout${aside ? ' global-page-header__layout--with-aside' : ''}`}>
           <div className="global-page-header__copy">
             {eyebrow ? <p className="global-page-header__eyebrow">{eyebrow}</p> : null}
-            <h1 className="global-page-header__title">{title}</h1>
+            <h1
+              className="global-page-header__title"
+              aria-label={titleAccessibleLabel}
+            >
+              {title}
+            </h1>
             {description ? <p className="global-page-header__description">{description}</p> : null}
             {children}
           </div>

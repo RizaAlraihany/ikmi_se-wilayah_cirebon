@@ -1,4 +1,4 @@
-import { nextSubmissionNumber, submissionPrefix } from '@/features/kirim-tulisan/domain'
+import { nextSubmissionNumber, submissionPrefix, writingSubmissionRateLimit } from '@/features/kirim-tulisan/domain'
 import { hasMeaningfulDirectWritingContent, submitKaryaTulisSchema } from '@/features/kirim-tulisan/schemas'
 
 const valid = {
@@ -19,12 +19,26 @@ describe('Kirim Tulisan public domain', () => {
     expect(nextSubmissionNumber('IKMI-KT-2026', 'IKMI-KT-2026-0012')).toBe('IKMI-KT-2026-0013')
   })
 
+  it('uses a configurable per-hour submit limit and rejects unsafe values', () => {
+    expect(writingSubmissionRateLimit('')).toBe(5)
+    expect(writingSubmissionRateLimit('12')).toBe(12)
+    expect(() => writingSubmissionRateLimit('0')).toThrow('WRITING_SUBMISSION_LIMIT_PER_HOUR')
+    expect(() => writingSubmissionRateLimit('1001')).toThrow('WRITING_SUBMISSION_LIMIT_PER_HOUR')
+    expect(() => writingSubmissionRateLimit('5/hour')).toThrow('WRITING_SUBMISSION_LIMIT_PER_HOUR')
+  })
+
   it('requires consent and an organizational unit only for Pengurus', () => {
     expect(submitKaryaTulisSchema.safeParse(valid).success).toBe(true)
     expect(submitKaryaTulisSchema.safeParse({ ...valid, consent: undefined }).success).toBe(false)
     expect(submitKaryaTulisSchema.safeParse({ ...valid, authorStatus: 'Pengurus' }).success).toBe(false)
     expect(submitKaryaTulisSchema.safeParse({ ...valid, authorStatus: 'Pengurus', authorUnit: 'Komdigi' }).success).toBe(true)
     expect(submitKaryaTulisSchema.safeParse({ ...valid, category: 'Berita' }).success).toBe(false)
+  })
+
+  it('allows optional WhatsApp while validating a supplied number', () => {
+    expect(submitKaryaTulisSchema.safeParse({ ...valid, authorWhatsapp: '' }).success).toBe(true)
+    expect(submitKaryaTulisSchema.safeParse({ ...valid, authorWhatsapp: undefined }).success).toBe(true)
+    expect(submitKaryaTulisSchema.safeParse({ ...valid, authorWhatsapp: '123' }).success).toBe(false)
   })
 
   it('keeps schema metadata validation independent from the content-or-file action rule', () => {

@@ -1,4 +1,5 @@
 import { prisma } from '@/core/database/prisma'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import type { SessionUser } from '@/core/authorization/rbac'
 import type { CreateDocumentArchiveInput, UpdateDocumentArchiveInput } from './schemas'
@@ -33,6 +34,7 @@ export async function validateDocumentArchiveRelations(data: { organizationalUni
 
 export const documentArchiveService = {
   async createDocument(data: CreateDocumentArchiveInput, storedFile: StoredDocument, user: SessionUser) {
+    await requireSuperAdminForUser(user.id)
     return prisma.$transaction(async (tx) => {
       const document = await tx.documentArchive.create({
         data: {
@@ -63,6 +65,7 @@ export const documentArchiveService = {
   },
 
   async updateDocument(id: string, data: UpdateDocumentArchiveInput, user: SessionUser) {
+    await requireSuperAdminForUser(user.id)
     const document = await prisma.documentArchive.findFirst({ where: { id, deletedAt: null } })
     if (!document) throw new NotFoundError('Arsip dokumen tidak ditemukan.')
     return prisma.$transaction(async (tx) => {
@@ -92,6 +95,7 @@ export const documentArchiveService = {
   },
 
   async archiveDocument(id: string, user: SessionUser) {
+    await requireSuperAdminForUser(user.id)
     const document = await prisma.documentArchive.findFirst({ where: { id, deletedAt: null }, select: { id: true, title: true, category: true } })
     if (!document) throw new NotFoundError('Arsip dokumen tidak ditemukan.')
     await prisma.$transaction([
@@ -101,6 +105,7 @@ export const documentArchiveService = {
   },
 
   async authorizeDownload(id: string, user: SessionUser) {
+    await requireSuperAdminForUser(user.id)
     return prisma.$transaction(async (tx) => {
       const document = await tx.documentArchive.findFirst({
         where: { id, deletedAt: null },

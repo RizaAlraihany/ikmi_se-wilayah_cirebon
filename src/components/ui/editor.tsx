@@ -247,13 +247,13 @@ export function ArticleEditor({ id, value, onChange, disabled = false, onImageUp
   }
 
   const controls = [
-    { label: 'Tebal', icon: Bold, active: editor.isActive('bold'), onClick: () => editor.chain().focus().toggleBold().run() },
-    { label: 'Miring', icon: Italic, active: editor.isActive('italic'), onClick: () => editor.chain().focus().toggleItalic().run() },
-    { label: 'Heading 2', icon: Heading2, active: editor.isActive('heading', { level: 2 }), onClick: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
-    { label: 'Heading 3', icon: Heading3, active: editor.isActive('heading', { level: 3 }), onClick: () => editor.chain().focus().toggleHeading({ level: 3 }).run() },
-    { label: 'Daftar tanpa nomor', icon: List, active: editor.isActive('bulletList'), onClick: () => editor.chain().focus().toggleBulletList().run() },
-    { label: 'Daftar bernomor', icon: ListOrdered, active: editor.isActive('orderedList'), onClick: () => editor.chain().focus().toggleOrderedList().run() },
-    { label: 'Kutipan', icon: Quote, active: editor.isActive('blockquote'), onClick: () => editor.chain().focus().toggleBlockquote().run() },
+    { label: 'Tebal', icon: Bold, active: editor.isActive('bold'), toggleable: true, onClick: () => editor.chain().focus().toggleBold().run() },
+    { label: 'Miring', icon: Italic, active: editor.isActive('italic'), toggleable: true, onClick: () => editor.chain().focus().toggleItalic().run() },
+    { label: 'Heading 2', icon: Heading2, active: editor.isActive('heading', { level: 2 }), toggleable: true, onClick: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
+    { label: 'Heading 3', icon: Heading3, active: editor.isActive('heading', { level: 3 }), toggleable: true, onClick: () => editor.chain().focus().toggleHeading({ level: 3 }).run() },
+    { label: 'Daftar tanpa nomor', icon: List, active: editor.isActive('bulletList'), toggleable: true, onClick: () => editor.chain().focus().toggleBulletList().run() },
+    { label: 'Daftar bernomor', icon: ListOrdered, active: editor.isActive('orderedList'), toggleable: true, onClick: () => editor.chain().focus().toggleOrderedList().run() },
+    { label: 'Kutipan', icon: Quote, active: editor.isActive('blockquote'), toggleable: true, onClick: () => editor.chain().focus().toggleBlockquote().run() },
   ]
 
   return (
@@ -262,7 +262,7 @@ export function ArticleEditor({ id, value, onChange, disabled = false, onImageUp
         {controls.map((control) => (
           <ToolbarButton key={control.label} {...control} disabled={disabled} />
         ))}
-        <ToolbarButton label="Tambah tautan" icon={LinkIcon} active={editor.isActive('link')} disabled={disabled} onClick={() => { setLinkUrl(editor.getAttributes('link').href || ''); setLinkPanelOpen(true) }} />
+        <ToolbarButton label="Tambah tautan" icon={LinkIcon} active={editor.isActive('link')} toggleable disabled={disabled} onClick={() => { setLinkUrl(editor.getAttributes('link').href || ''); setLinkPanelOpen(true) }} />
         <ToolbarButton label="Hapus tautan" icon={Unlink} disabled={disabled || !editor.isActive('link')} onClick={() => editor.chain().focus().unsetLink().run()} />
         <ToolbarButton label="Tambah gambar" icon={ImagePlus} disabled={disabled} onClick={() => setImagePanelOpen(true)} />
         <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
@@ -299,10 +299,11 @@ export function ArticleEditor({ id, value, onChange, disabled = false, onImageUp
   )
 }
 
-function ToolbarButton({ label, icon: Icon, active = false, disabled, onClick }: {
+function ToolbarButton({ label, icon: Icon, active = false, toggleable = false, disabled, onClick }: {
   label: string
   icon: typeof Bold
   active?: boolean
+  toggleable?: boolean
   disabled?: boolean
   onClick: () => void
 }) {
@@ -312,6 +313,7 @@ function ToolbarButton({ label, icon: Icon, active = false, disabled, onClick }:
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      aria-pressed={toggleable ? active : undefined}
       title={label}
       className={cn('rounded-xl p-2 text-primary transition hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50', active && 'ikmi-liquid-blue')}
     >

@@ -52,7 +52,7 @@ const validInput = {
   desktopImage: 'https://res.cloudinary.com/demo/image/upload/banner-desktop.webp',
   mobileImage: 'https://res.cloudinary.com/demo/image/upload/banner-mobile.webp',
   ctaLabel: 'Lihat kegiatan',
-  ctaUrl: '/agenda',
+  ctaUrl: '/kegiatan',
   startAt: new Date('2026-08-12T02:00:00.000Z'),
   endAt: new Date('2026-08-20T10:00:00.000Z'),
   priority: 10,
@@ -103,11 +103,21 @@ describe('Homepage Campaign lifecycle and security', () => {
     expect(url).toHaveValue('/manual')
   })
 
+  it('labels the desktop image crop fallback and keeps the mobile image optional', () => {
+    render(createElement(BannerForm, { programs: [], publications: [] }))
+    expect(screen.getByLabelText('Gambar mobile (opsional)')).not.toBeRequired()
+    expect(screen.getByText(/Jika kosong, gambar desktop akan dipakai dengan crop responsif/)).toBeInTheDocument()
+  })
+
   it('requires paired CTA fields, valid schedule order, and safe images', () => {
     expect(homepageBannerSchema.safeParse({ ...validInput, ctaUrl: null }).success).toBe(false)
     expect(homepageBannerSchema.safeParse({ ...validInput, endAt: validInput.startAt }).success).toBe(false)
     expect(homepageBannerSchema.safeParse({ ...validInput, desktopImage: 'https://example.test/banner.webp' }).success).toBe(false)
     expect(homepageBannerSchema.safeParse(validInput).success).toBe(true)
+    expect(homepageBannerSchema.safeParse({ ...validInput, mobileImage: null }).success).toBe(true)
+    expect(homepageBannerSchema.safeParse({ ...validInput, mobileImage: '' }).success).toBe(false)
+    expect(homepageBannerSchema.safeParse({ ...validInput, ctaUrl: 'https://example.test/' }).success).toBe(false)
+    expect(homepageBannerSchema.safeParse({ ...validInput, ctaUrl: '/not-a-public-route' }).success).toBe(false)
   })
 
   it('supports every approved phase and the paused state', () => {
@@ -148,6 +158,18 @@ describe('Homepage Campaign lifecycle and security', () => {
     expect(prismaMock.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: 'CREATE', entity: 'HomepageBanner', userId: actor.id }),
     }))
+  })
+
+  it('requires a currently published article before publishing an AFTER banner', async () => {
+    prismaMock.post.findFirst.mockResolvedValueOnce(null as never)
+    await expect(homepageBannerService.create({
+      ...validInput,
+      phase: 'AFTER',
+      ctaLabel: 'Baca berita acara',
+      ctaUrl: '/publikasi/berita-acara',
+      status: 'PUBLISHED',
+    }, actor.id)).rejects.toThrow('sudah terbit')
+    expect(prismaMock.homepageBanner.create).not.toHaveBeenCalled()
   })
 
   it('updates an existing banner and audits the first publication', async () => {
@@ -210,7 +232,7 @@ describe('Homepage Campaign lifecycle and security', () => {
       headline: 'Campaign publik',
       supportingText: null,
       desktopImage: validInput.desktopImage,
-      mobileImage: validInput.mobileImage,
+      mobileImage: null,
       ctaLabel: 'Buka',
       ctaUrl: 'javascript:alert(1)',
       priority: 5,
@@ -227,12 +249,65 @@ describe('Homepage Campaign lifecycle and security', () => {
     expect(result[0]).toEqual(expect.objectContaining({
       phase: 'GENERAL',
       desktopImage: validInput.desktopImage,
-      mobileImage: validInput.mobileImage,
+      mobileImage: validInput.desktopImage,
       ctaLabel: null,
       ctaUrl: null,
     }))
     expect(JSON.stringify(activePublicBannerWhere(now))).not.toMatch(/program|campaignEnabled|visibility/)
     expect(JSON.stringify(activePublicBannerWhere(now))).not.toContain('PAUSED')
+  })
+
+  it('hides an AFTER banner when its publication is no longer publicly available', async () => {
+    prismaMock.homepageBanner.findMany.mockResolvedValueOnce([{
+      id: 'banner-after',
+      phase: 'AFTER',
+      headline: 'Berita acara',
+      supportingText: null,
+      desktopImage: validInput.desktopImage,
+      mobileImage: validInput.mobileImage,
+      ctaLabel: 'Baca berita acara',
+      ctaUrl: '/publikasi/berita-acara',
+      priority: 5,
+      program: null,
+    }] as never)
+    prismaMock.post.findMany.mockResolvedValueOnce([] as never)
+
+    await expect(getActivePublicBanners(new Date('2026-08-12T03:00:00.000Z'))).resolves.toEqual([])
+    expect(prismaMock.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ slug: { in: ['berita-acara'] }, status: 'PUBLISHED', deletedAt: null }),
+      select: { slug: true },
+    }))
+  })
+
+  it('selects only the highest-priority eligible phase for the single homepage banner slot', async () => {
+    prismaMock.homepageBanner.findMany.mockResolvedValueOnce([
+      {
+        id: 'banner-after', phase: 'AFTER', headline: 'Berita acara', supportingText: null,
+        desktopImage: validInput.desktopImage, mobileImage: validInput.mobileImage,
+        ctaLabel: 'Baca berita acara', ctaUrl: '/publikasi/berita-acara', priority: 20, program: null,
+      },
+      {
+        id: 'banner-pra', phase: 'PRA', headline: 'Campaign berjalan', supportingText: null,
+        desktopImage: validInput.desktopImage, mobileImage: validInput.mobileImage,
+        ctaLabel: 'Lihat kegiatan', ctaUrl: '/kegiatan', priority: 10, program: null,
+      },
+    ] as never)
+    prismaMock.post.findMany.mockResolvedValueOnce([{ slug: 'berita-acara' }] as never)
+
+    await expect(getActivePublicBanners(new Date('2026-08-12T03:00:00.000Z'))).resolves.toEqual([
+      expect.objectContaining({ id: 'banner-after' }),
+    ])
+  })
+
+  it('marks an AFTER banner for dashboard repair when its publication is unavailable', async () => {
+    prismaMock.homepageBanner.findMany.mockResolvedValueOnce([{
+      id: 'banner-after', phase: 'AFTER', ctaUrl: '/publikasi/berita-acara', program: null,
+    }] as never)
+    prismaMock.post.findMany.mockResolvedValueOnce([] as never)
+
+    await expect(getHomepageBanners()).resolves.toEqual([
+      expect.objectContaining({ id: 'banner-after', publicationAvailable: false }),
+    ])
   })
 
   it.each([
@@ -250,6 +325,7 @@ describe('Homepage Campaign lifecycle and security', () => {
       await expect(updateHomepageBanner('banner-1', formData)).resolves.toEqual({ success: true, data: { id: 'banner-updated' } })
       await expect(archiveHomepageBanner('banner-1')).resolves.toEqual({ success: true })
       expect(createSpy).toHaveBeenCalledWith(expect.anything(), currentActor.id)
+      expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ mobileImage: null }), currentActor.id)
       expect(updateSpy).toHaveBeenCalledWith('banner-1', expect.anything(), currentActor.id)
       expect(archiveSpy).toHaveBeenCalledWith('banner-1', currentActor.id)
     } finally {

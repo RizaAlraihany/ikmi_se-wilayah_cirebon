@@ -3,12 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { KirimTulisanForm } from '@/app/(public)/kirim-tulisan/kirim-tulisan-form'
 
 jest.setTimeout(30000)
+const originalFetch = globalThis.fetch
 
 jest.mock('@/features/kirim-tulisan/actions', () => ({
   discardWritingDocxImportAction: jest.fn(),
+  discardWritingDocumentUploadAction: jest.fn(),
   importWritingDocxAction: jest.fn(),
+  finalizeWritingInlineImageUploadAction: jest.fn(),
+  prepareWritingInlineImageUploadAction: jest.fn(),
+  prepareWritingDocumentUploadAction: jest.fn(),
   submitKaryaTulisAction: jest.fn(),
-  uploadWritingInlineImageAction: jest.fn(),
 }))
 
 jest.mock('@/components/ui/editor', () => ({
@@ -17,14 +21,39 @@ jest.mock('@/components/ui/editor', () => ({
   ),
 }))
 
-const { importWritingDocxAction, discardWritingDocxImportAction } = jest.requireMock('@/features/kirim-tulisan/actions') as {
+const { importWritingDocxAction, discardWritingDocxImportAction, prepareWritingDocumentUploadAction } = jest.requireMock('@/features/kirim-tulisan/actions') as {
   importWritingDocxAction: jest.Mock
   discardWritingDocxImportAction: jest.Mock
+  prepareWritingDocumentUploadAction: jest.Mock
 }
 
 describe('KirimTulisanForm DOCX import', () => {
   beforeEach(() => {
+    window.sessionStorage.clear()
     importWritingDocxAction.mockReset()
+    ;(jest.requireMock('@/features/kirim-tulisan/actions').discardWritingDocumentUploadAction as jest.Mock).mockReset().mockResolvedValue({ success: true })
+    prepareWritingDocumentUploadAction.mockReset().mockResolvedValue({
+      uploadUrl: 'https://api.cloudinary.com/v1_1/test/raw/upload',
+      apiKey: 'test-key',
+      publicId: 'ikmi/writing-submissions/pending/00000000-0000-4000-8000-000000000020',
+      params: { overwrite: false, public_id: 'ikmi/writing-submissions/pending/00000000-0000-4000-8000-000000000020', timestamp: 1, type: 'authenticated' },
+      signature: 'test-signature',
+      token: 'signed-upload-token',
+    })
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      writable: true,
+      value: jest.fn(async (_url: string, options: RequestInit) => {
+        const body = options.body as FormData
+        return {
+          ok: true,
+          json: async () => ({
+            public_id: 'ikmi/writing-submissions/pending/00000000-0000-4000-8000-000000000020',
+            bytes: (body.get('file') as File).size,
+          }),
+        } as Response
+      }),
+    })
     discardWritingDocxImportAction.mockReset().mockResolvedValue({ success: true })
     ;(jest.requireMock('@/features/kirim-tulisan/actions').submitKaryaTulisAction as jest.Mock).mockReset()
     jest.spyOn(window, 'confirm').mockReturnValue(true)
@@ -32,17 +61,21 @@ describe('KirimTulisanForm DOCX import', () => {
 
   afterEach(() => {
     jest.restoreAllMocks()
+    if (originalFetch) Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: originalFetch })
+    else Reflect.deleteProperty(globalThis, 'fetch')
   })
 
   it('populates the existing editor and separate metadata while retaining the attachment', async () => {
+    const failedImageMarker = '[Gambar ke-2 tidak terimpor. Ganti gambar atau hapus penanda ini sebelum mengirim.]'
     importWritingDocxAction.mockResolvedValue({
       success: true,
       importSessionId: '00000000-0000-4000-8000-000000000001',
       importAssetManifest: 'manifest-1',
       title: 'Judul hasil impor',
       excerpt: 'Ringkasan hasil impor.',
-      html: '<h2>Pembahasan</h2><p>Isi hasil impor.</p>',
-      warnings: ['Satu gambar perlu diperiksa.'],
+      html: `<h2>Pembahasan</h2><p>Isi hasil impor.</p><p>${failedImageMarker}</p>`,
+      warnings: [],
+      blockingImageFailures: [{ marker: failedImageMarker, message: 'Gambar ke-2 gagal disimpan.' }],
     })
     render(<KirimTulisanForm />)
 
@@ -51,17 +84,95 @@ describe('KirimTulisanForm DOCX import', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Impor ke editor' }))
 
     await waitFor(() => expect(importWritingDocxAction).toHaveBeenCalledTimes(1))
+    expect(importWritingDocxAction).toHaveBeenCalledWith('signed-upload-token')
     expect(screen.getByPlaceholderText('Judul tulisan Anda')).toHaveValue('Judul hasil impor')
     expect(screen.getByPlaceholderText('Ringkasan singkat tentang isi tulisan Anda...')).toHaveValue('Ringkasan hasil impor.')
-    expect(screen.getByTestId('shared-article-editor')).toHaveValue('<h2>Pembahasan</h2><p>Isi hasil impor.</p>')
+    expect((screen.getByTestId('shared-article-editor') as HTMLTextAreaElement).value).toContain(failedImageMarker)
     expect(screen.getByText('artikel.docx')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Satu gambar perlu diperiksa.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Gambar ke-2 gagal disimpan.')
   })
 
   it('does not offer import for PDF', () => {
     render(<KirimTulisanForm />)
     fireEvent.change(screen.getByLabelText('Pilih file'), { target: { files: [new File(['pdf'], 'artikel.pdf', { type: 'application/pdf' })] } })
     expect(screen.queryByRole('button', { name: 'Impor ke editor' })).not.toBeInTheDocument()
+  })
+
+  it('uploads the document directly to private storage and sends only its signed reference later', async () => {
+    const submitAction = jest.requireMock('@/features/kirim-tulisan/actions').submitKaryaTulisAction as jest.Mock
+    submitAction.mockResolvedValue({ success: true, submissionNumber: 'IKMI-KT-2026-0004' })
+    render(<KirimTulisanForm />)
+    const document = new File(['docx'], 'artikel.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+    fireEvent.change(screen.getByLabelText('Pilih file'), { target: { files: [document] } })
+    await screen.findByRole('button', { name: 'Impor ke editor' })
+
+    const user = userEvent.setup()
+    await user.type(screen.getByPlaceholderText('Masukkan nama lengkap Anda'), 'Penulis IKMI')
+    await user.type(screen.getByPlaceholderText('contoh@email.com'), 'penulis@example.test')
+    await user.type(screen.getByPlaceholderText('Judul tulisan Anda'), 'Judul Tulisan Valid')
+    fireEvent.change(screen.getByTestId('shared-article-editor'), { target: { value: '<p>Isi tulisan yang cukup panjang untuk disimpan.</p>' } })
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Kirim Tulisan' }))
+
+    await waitFor(() => expect(submitAction).toHaveBeenCalledTimes(1))
+    const submittedForm = submitAction.mock.calls[0][0] as FormData
+    expect(submittedForm.get('stagedDocumentToken')).toBe('signed-upload-token')
+    expect(submittedForm.get('file')).toBeNull()
+    const uploadFetch = globalThis.fetch as jest.Mock
+    const uploadedForm = uploadFetch.mock.calls[0][1].body as FormData
+    expect(uploadedForm.get('file')).toBe(document)
+    expect(uploadedForm.get('type')).toBe('authenticated')
+    expect(uploadedForm.get('overwrite')).toBe('false')
+  })
+
+  it('previews the page-owned title and body through the shared article renderer', async () => {
+    render(<KirimTulisanForm />)
+    fireEvent.change(screen.getByPlaceholderText('Judul tulisan Anda'), { target: { value: 'Judul Pratinjau Lengkap' } })
+    fireEvent.change(screen.getByTestId('shared-article-editor'), { target: { value: '<p>Isi yang akan dibaca publik.</p>' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pratinjau tulisan' }))
+
+    expect(screen.getByRole('heading', { name: 'Judul Pratinjau Lengkap', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Isi yang akan dibaca publik.')).toBeInTheDocument()
+    expect(screen.queryByTestId('shared-article-editor')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali ke editor' }))
+    expect(screen.getByTestId('shared-article-editor')).toHaveValue('<p>Isi yang akan dibaca publik.</p>')
+  })
+
+  it('allows submission without WhatsApp when required writing fields are complete', async () => {
+    const submitAction = jest.requireMock('@/features/kirim-tulisan/actions').submitKaryaTulisAction as jest.Mock
+    submitAction.mockResolvedValue({ success: true, submissionNumber: 'IKMI-KT-2026-0003' })
+    const sessionSignal = '00000000-0000-4000-8000-000000000055'
+    window.sessionStorage.setItem('ikmi-writing-submission-session', sessionSignal)
+    const user = userEvent.setup()
+    render(<KirimTulisanForm />)
+
+    await user.type(screen.getByPlaceholderText('Masukkan nama lengkap Anda'), 'Penulis IKMI')
+    await user.type(screen.getByPlaceholderText('contoh@email.com'), 'penulis@example.test')
+    await user.type(screen.getByPlaceholderText('Judul tulisan Anda'), 'Judul Tulisan Valid')
+    await user.type(screen.getByTestId('shared-article-editor'), '<p>Isi tulisan yang cukup panjang untuk pratinjau.</p>')
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Kirim Tulisan' }))
+
+    await waitFor(() => expect(submitAction).toHaveBeenCalledTimes(1))
+    const submittedForm = submitAction.mock.calls[0][0] as FormData
+    expect(submittedForm.get('authorWhatsapp')).toBe('')
+    expect(submittedForm.get('submissionToken')).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(submittedForm.get('submissionSession')).toBe(sessionSignal)
+  })
+
+  it('shows an editor error and prevents submit when the body is empty', async () => {
+    const submitAction = jest.requireMock('@/features/kirim-tulisan/actions').submitKaryaTulisAction as jest.Mock
+    const user = userEvent.setup()
+    render(<KirimTulisanForm />)
+
+    await user.type(screen.getByPlaceholderText('Masukkan nama lengkap Anda'), 'Penulis IKMI')
+    await user.type(screen.getByPlaceholderText('contoh@email.com'), 'penulis@example.test')
+    await user.type(screen.getByPlaceholderText('Judul tulisan Anda'), 'Judul Tulisan Valid')
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Kirim Tulisan' }))
+
+    expect(await screen.findByText('Isi tulisan wajib tersedia di editor. Impor DOCX atau tulis langsung sebelum mengirim.')).toBeInTheDocument()
+    expect(submitAction).not.toHaveBeenCalled()
   })
 
   it('does not replace edited content when re-import is cancelled', async () => {
@@ -120,29 +231,37 @@ describe('KirimTulisanForm DOCX import', () => {
   })
 
   it('clears import warnings after successful submission and starting a new one', async () => {
-    importWritingDocxAction.mockResolvedValue({ success: true, importSessionId: '00000000-0000-4000-8000-000000000001', importAssetManifest: 'manifest-1', title: 'Judul impor', excerpt: '', html: '<p>Isi impor yang cukup.</p>', warnings: ['Periksa gambar.'] })
+    const failedImageMarker = '[Gambar ke-1 tidak terimpor. Ganti gambar atau hapus penanda ini sebelum mengirim.]'
+    importWritingDocxAction.mockResolvedValue({ success: true, importSessionId: '00000000-0000-4000-8000-000000000001', importAssetManifest: 'manifest-1', title: 'Judul impor', excerpt: '', html: `<p>Isi impor yang cukup.</p><p>${failedImageMarker}</p>`, warnings: ['Periksa struktur tabel.'], blockingImageFailures: [{ marker: failedImageMarker, message: 'Gambar ke-1 gagal disimpan.' }] })
     const submitKaryaTulisAction = jest.requireMock('@/features/kirim-tulisan/actions').submitKaryaTulisAction as jest.Mock
     submitKaryaTulisAction.mockResolvedValue({ success: true, submissionNumber: 'IKMI-KT-2026-0002' })
     const user = userEvent.setup()
     render(<KirimTulisanForm />)
     fireEvent.change(screen.getByLabelText('Pilih file'), { target: { files: [new File(['docx'], 'artikel.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })] } })
     fireEvent.click(await screen.findByRole('button', { name: 'Impor ke editor' }))
-    await waitFor(() => expect(screen.getByText('Periksa gambar.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Periksa struktur tabel.')).toBeInTheDocument())
     await user.clear(screen.getByPlaceholderText('Judul tulisan Anda'))
     await user.type(screen.getByPlaceholderText('Judul tulisan Anda'), 'Judul artikel yang valid')
-    await user.clear(screen.getByTestId('shared-article-editor'))
-    await user.type(screen.getByTestId('shared-article-editor'), '<p>Isi impor yang cukup untuk dikirim.</p>')
     await user.type(screen.getByPlaceholderText('Masukkan nama lengkap Anda'), 'Penulis IKMI')
     await user.type(screen.getByPlaceholderText('contoh@email.com'), 'penulis@example.test')
     await user.type(screen.getByPlaceholderText('Contoh: 081234567890'), '081234567890')
-    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox', { name: /Saya berhak mengirim tulisan ini/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kirim Tulisan' })).toBeDisabled())
+    expect(screen.getByRole('checkbox', { name: /Saya sudah mengganti gambar/ })).toBeDisabled()
+    expect(submitKaryaTulisAction).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('shared-article-editor'), { target: { value: '<p>Isi impor yang cukup untuk dikirim.</p>' } })
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /Saya sudah mengganti gambar/ })).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Kirim Tulisan' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /Saya sudah mengganti gambar/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Kirim Tulisan' })).not.toBeDisabled())
     await user.click(screen.getByRole('button', { name: 'Kirim Tulisan' }))
     await waitFor(() => expect(submitKaryaTulisAction).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByText('Karya Tulis Berhasil Dikirim')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Kirim Tulisan Baru' }))
 
-    expect(screen.queryByText('Periksa gambar.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Periksa struktur tabel.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -202,7 +321,7 @@ describe('KirimTulisanForm DOCX import', () => {
     await waitFor(() => expect(discardWritingDocxImportAction).toHaveBeenCalledTimes(1))
     expect(screen.getByLabelText('Pilih file')).toBeInTheDocument()
     expect(screen.getByTestId('shared-article-editor')).not.toBeDisabled()
-    expect(consoleError).toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
     consoleError.mockRestore()
   })
 
@@ -232,6 +351,7 @@ describe('KirimTulisanForm DOCX import', () => {
   it('does not invoke DOCX cleanup for a plain PDF attachment', async () => {
     render(<KirimTulisanForm />)
     fireEvent.change(screen.getByLabelText('Pilih file'), { target: { files: [new File(['pdf'], 'artikel.pdf', { type: 'application/pdf' })] } })
+    await screen.findByRole('button', { name: 'Hapus lampiran' })
     fireEvent.click(screen.getByRole('button', { name: 'Hapus lampiran' }))
 
     await waitFor(() => expect(screen.getByLabelText('Pilih file')).toBeInTheDocument())

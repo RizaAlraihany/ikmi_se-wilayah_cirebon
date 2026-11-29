@@ -17,6 +17,12 @@ describe('public structure page layout', () => {
   const globalHeaderSource = readSource(
     'src/app/(public)/_components/global-page-header.tsx',
   )
+  const dashboardStructureSource = readSource(
+    'src/app/(dashboard)/admin/organization/structure/page.tsx',
+  )
+  const assignmentOrderSource = readSource(
+    'src/app/(dashboard)/admin/organization/structure/assignment-order-form.tsx',
+  )
 
   it('keeps the original public structure information', () => {
     expect(pageSource).toContain('GlobalPageHeader')
@@ -97,5 +103,14 @@ describe('public structure page layout', () => {
     expect(cardSource).toContain(
       'aria-label={`${member.name}, ${member.positionName}, ${member.unitName}`}',
     )
+  })
+
+  it('lets organization admins set and update officer display order', () => {
+    expect(dashboardStructureSource).toContain('sortOrder: true')
+    expect(dashboardStructureSource).toContain('<AssignmentOrderForm')
+    expect(dashboardStructureSource).toContain('Urutan tampil')
+    expect(assignmentOrderSource).toContain('Urutan tampil {memberName}')
+    expect(assignmentOrderSource).toContain('updateStructureAssignmentOrderAction')
+    expect(assignmentOrderSource).toContain('htmlFor={`assignment-order-${fieldId}`}')
   })
 })

@@ -90,10 +90,12 @@ export function isSafeCampaignImageUrl(value: string | null | undefined) {
 export function isSafeCampaignCtaUrl(value: string | null | undefined) {
   if (!value) return false
   if (/[\\\u0000-\u0020]/.test(value)) return false
-  if (value.startsWith('/') && !value.startsWith('//')) return true
-  try {
-    return new URL(value).protocol === 'https:'
-  } catch {
-    return false
-  }
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return false
+  if (/^\/publikasi\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(value)) return true
+  return new Set(['/','/tentang','/struktur','/kegiatan','/publikasi','/kirim-tulisan','/gabung','/kontak']).has(value)
+}
+
+export function campaignPublicationSlug(value: string | null | undefined) {
+  if (!value || !isSafeCampaignCtaUrl(value)) return null
+  return /^\/publikasi\/([a-z0-9]+(?:-[a-z0-9]+)*)$/i.exec(value)?.[1] ?? null
 }

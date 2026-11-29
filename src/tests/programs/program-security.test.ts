@@ -1,16 +1,16 @@
 import { ForbiddenError, ValidationError } from '@/core/errors/custom-errors'
-import { requirePermissionForUser } from '@/core/authorization/guards'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { programCreateSchema } from '@/features/programs/schemas'
 import { programService } from '@/features/programs/services'
 import { prismaMock } from '../prisma-mock'
 
-jest.mock('@/core/authorization/guards', () => ({ requirePermissionForUser: jest.fn() }))
+jest.mock('@/core/authorization/guards', () => ({ requireSuperAdminForUser: jest.fn() }))
 
-const requirePermissionForUserMock = jest.mocked(requirePermissionForUser)
+const requireSuperAdminForUserMock = jest.mocked(requireSuperAdminForUser)
 const actor = {
-  id: 'admin-organization-1',
-  roleId: 'admin_organization',
-  departmentId: 'unit-1',
+  id: 'super-admin-1',
+  roleId: 'super_admin',
+  departmentId: null,
   positionId: null,
 }
 
@@ -27,14 +27,23 @@ const validInput = {
 
 describe('Program security and domain contract', () => {
   beforeEach(() => {
-    requirePermissionForUserMock.mockResolvedValue(actor)
+    requireSuperAdminForUserMock.mockResolvedValue(actor)
   })
 
   it('authorizes before looking up a Program mutation target', async () => {
-    requirePermissionForUserMock.mockRejectedValueOnce(new ForbiddenError())
+    requireSuperAdminForUserMock.mockRejectedValueOnce(new ForbiddenError())
 
     await expect(programService.update('unknown-program', {}, actor.id)).rejects.toBeInstanceOf(ForbiddenError)
     expect(prismaMock.program.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('uses the Super Admin ceiling before Program writes even when legacy role grants exist', async () => {
+    requireSuperAdminForUserMock.mockRejectedValueOnce(new ForbiddenError())
+
+    await expect(programService.create(validInput, 'admin-organization-1')).rejects.toBeInstanceOf(ForbiddenError)
+    expect(requireSuperAdminForUserMock).toHaveBeenCalledWith('admin-organization-1')
+    expect(prismaMock.department.findFirst).not.toHaveBeenCalled()
+    expect(prismaMock.program.create).not.toHaveBeenCalled()
   })
 
   it('rejects an organizational unit from a different period', async () => {

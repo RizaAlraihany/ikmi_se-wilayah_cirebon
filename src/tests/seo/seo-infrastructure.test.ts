@@ -110,7 +110,7 @@ describe('Phase 20 — SEO Infrastructure', () => {
     })
 
     it('Publication article page has generateMetadata with canonical', () => {
-      const source = readSource('src/app/(public)/publikasi/[...segments]/page.tsx')
+      const source = readSource('src/app/(publication)/publikasi/[...segments]/page.tsx')
       expect(source).toContain('generateMetadata')
       expect(source).toContain('canonical')
       expect(source).toContain('publicationPath(post.slug)')
@@ -211,7 +211,7 @@ describe('Phase 20 — SEO Infrastructure', () => {
     })
 
     it('publication article has og:type article', () => {
-      const source = readSource('src/app/(public)/publikasi/[...segments]/page.tsx')
+      const source = readSource('src/app/(publication)/publikasi/[...segments]/page.tsx')
       expect(source).toContain("type: 'article'")
     })
   })

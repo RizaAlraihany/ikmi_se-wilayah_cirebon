@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/core/database/prisma'
 import { ValidationError } from '@/core/errors/custom-errors'
-import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import {
   ALLOWED_IMAGE_TYPES,
   validateImageOrDocumentSignature,
@@ -143,8 +143,8 @@ export const pamfletRequestService = {
       })
     } catch (error) {
       if (uploaded) {
-        await storageService.deleteFile(uploaded.publicId, uploaded.resourceType, 'authenticated').catch((cleanupError) => {
-          logger.error(cleanupError, { workflow: 'pamflet_request_upload_cleanup' })
+        await storageService.deleteFile(uploaded.publicId, uploaded.resourceType, 'authenticated').catch(async (cleanupError) => {
+          await logRequestError(cleanupError, { workflow: 'pamflet_request_upload_cleanup' })
         })
       }
       throw error

@@ -1,6 +1,6 @@
 'use server'
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { KaryaTulisStatus, Prisma } from '@prisma/client'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
@@ -8,15 +8,20 @@ import { z } from 'zod'
 import { isKomdigiAdminRole, isSuperAdminRole } from '@/core/auth/roles'
 import { requirePermission } from '@/core/authorization/guards'
 import { prisma } from '@/core/database/prisma'
-import { ForbiddenError, NotFoundError } from '@/core/errors/custom-errors'
+import { logRequestError } from '@/core/monitoring/request-error'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { rateLimit } from '@/core/security/rate-limiter'
+import { readClientIp } from '@/core/security/login-rate-limit'
+import { env } from '@/core/config/env'
 import { cloudinaryFolders, DOCX_IMPORT_ROOT, storageService } from '@/core/storage/storage-service'
-import { validateDocumentSignature, validateImageSignature } from '@/core/storage/file-validator'
+import { validateDocumentSignature } from '@/core/storage/file-validator'
 import { hasMeaningfulDirectWritingContent, submitKaryaTulisSchema } from './schemas'
-import { nextSubmissionNumber, submissionPrefix } from './domain'
+import { nextSubmissionNumber, submissionPrefix, writingSubmissionRateLimit } from './domain'
 import { cleanupStaleDocxImportAssets, discardDocxImportAssets, DocxImportError, finalizeDocxImportAssets, getPersistedDocxImportPublicIds, importDocxSubmission, isDocxImportAssetPersistedAndOwned, sanitizeDocxImportHtml, verifyDocxImportAssetManifest, type DocxImportAsset } from './docx-import'
 import { sanitizeArticleHtml } from '@/features/blog/article-html'
 import { acquireDocxDiscardLock, assertDocxDiscardRateLimit, docxDiscardClientIp, isDocxDiscardConsumed, markDocxDiscardConsumed, releaseDocxDiscardLock } from './docx-discard-security'
+import { createWritingDocumentUpload, getStagedWritingDocument, verifyStagedWritingDocument } from './writing-document-upload'
+import { createWritingInlineImageUpload, finalizeWritingInlineImageUpload } from './writing-inline-image-upload'
 
 const revisionNotesSchema = z.string().trim().min(5, 'Catatan revisi minimal 5 karakter.').max(3000, 'Catatan revisi maksimal 3.000 karakter.')
 
@@ -42,44 +47,68 @@ async function validateSubmissionFile(formData: FormData) {
   return { file } as const
 }
 
-export async function uploadWritingInlineImageAction(formData: FormData) {
+export async function prepareWritingDocumentUploadAction(filename: string, contentType: string, size: number) {
+  try {
+    const headerList = await headers()
+    const ip = headerList.get('x-forwarded-for') || 'unknown-ip'
+    await rateLimit(`kirim_tulisan_document_upload_${ip}`, 10, 3600)
+    return createWritingDocumentUpload(filename, contentType, size)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    return { error: message.includes('Terlalu banyak') ? message : 'Dokumen belum dapat disiapkan untuk diunggah.' }
+  }
+}
+
+export async function discardWritingDocumentUploadAction(token: string) {
+  const staged = verifyStagedWritingDocument(token)
+  if (!staged) return { success: true, alreadyExpired: true }
+  // Keep the asset private until its short-lived token expires. This prevents
+  // a replayed discard request racing a submit and deleting an attached file.
+  return { success: true, cleanupDeferred: true }
+}
+
+export async function prepareWritingInlineImageUploadAction(filename: string, contentType: string, size: number) {
   try {
     const headerList = await headers()
     const ip = headerList.get('x-forwarded-for') || 'unknown-ip'
     await rateLimit(`kirim_tulisan_inline_image_${ip}`, 20, 3600)
-
-    const file = formData.get('file')
-    if (!(file instanceof File) || file.size === 0) {
-      return { error: 'File gambar wajib dipilih.' }
-    }
-    const validation = await validateImageSignature(file)
-    if (!validation.valid) return { error: validation.error || 'File gambar tidak valid.' }
-
-    const uploaded = await storageService.uploadImage(file, cloudinaryFolders.writingSubmissions)
-    return { success: true, url: uploaded.secureUrl, publicId: uploaded.publicId }
+    return createWritingInlineImageUpload(filename, contentType, size)
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     return { error: message.includes('Terlalu banyak') ? message : 'Gambar belum dapat diunggah. Silakan coba lagi.' }
   }
 }
 
-export async function importWritingDocxAction(formData: FormData) {
+export async function finalizeWritingInlineImageUploadAction(token: string) {
+  try {
+    const headerList = await headers()
+    const ip = headerList.get('x-forwarded-for') || 'unknown-ip'
+    await rateLimit(`kirim_tulisan_inline_image_finalize_${ip}`, 20, 3600)
+    const uploaded = await finalizeWritingInlineImageUpload(token)
+    return 'error' in uploaded ? uploaded : { success: true as const, ...uploaded }
+  } catch {
+    return { error: 'Gambar belum dapat diunggah. Silakan coba lagi.' }
+  }
+}
+
+export async function importWritingDocxAction(token: string) {
   try {
     const headerList = await headers()
     const ip = headerList.get('x-forwarded-for') || 'unknown-ip'
     await rateLimit('kirim_tulisan_docx_import_' + ip, 5, 3600)
-    const file = formData.get('file')
-    if (!(file instanceof File) || file.size === 0) {
-      return { success: false, error: 'File DOCX wajib dipilih.' }
-    }
+    const staged = verifyStagedWritingDocument(token)
+    if (!staged) return { success: false, error: 'Sesi unggah dokumen tidak valid atau sudah kedaluwarsa.' }
+    if (!staged.filename.toLowerCase().endsWith('.docx')) return { success: false, error: 'Pilih file DOCX untuk menggunakan impor ke editor.' }
+    const stagedDocument = await getStagedWritingDocument(token)
+    if ('error' in stagedDocument) return { success: false, error: stagedDocument.error }
     const protectedPublicIds = await getPersistedDocxImportReferences()
     if (protectedPublicIds) await cleanupStaleDocxImportAssets(protectedPublicIds)
-    return { success: true, ...(await importDocxSubmission(file)) }
+    return { success: true, ...(await importDocxSubmission(stagedDocument.file)) }
   } catch (error) {
     if (error instanceof DocxImportError) return { success: false, error: error.message }
     const message = error instanceof Error ? error.message : ''
     if (message.includes('Terlalu banyak')) return { success: false, error: message }
-    console.error('Import DOCX error:', error)
+    await logRequestError(error, { workflow: 'writing.docx_import' })
     return { success: false, error: 'Dokumen DOCX belum dapat diimpor. Anda tetap dapat mengirimkannya sebagai lampiran.' }
   }
 }
@@ -106,7 +135,7 @@ async function getPersistedDocxImportReferences(assets?: DocxImportAsset[], sess
   } catch (error) {
     // Fail closed for cleanup: an unavailable reference lookup must not turn
     // a persisted image into a deletion candidate.
-    console.error('DOCX import reference lookup failed:', error)
+    await logRequestError(error, { workflow: 'writing.docx_reference_lookup' })
     return null
   }
 }
@@ -144,12 +173,12 @@ export async function discardWritingDocxImportAction(sessionId: string, manifest
     if (error instanceof Error && error.message.includes('Terlalu banyak')) {
       return { success: false, error: error.message }
     }
-    console.error('Discard DOCX import images error:', error)
+    await logRequestError(error, { workflow: 'writing.docx_discard' })
     return { success: false, error: 'Gambar sementara belum dapat dibersihkan.' }
   } finally {
     if (lockToken) {
-      await releaseDocxDiscardLock(manifest.sessionId, lockToken).catch((error) => {
-        console.error('Release DOCX discard lock error:', error)
+      await releaseDocxDiscardLock(manifest.sessionId, lockToken).catch(async (error) => {
+        await logRequestError(error, { workflow: 'writing.docx_discard_lock_release' })
       })
     }
   }
@@ -157,9 +186,6 @@ export async function discardWritingDocxImportAction(sessionId: string, manifest
 
 export async function submitKaryaTulisAction(formData: FormData) {
   try {
-    const headerList = await headers()
-    const ip = headerList.get('x-forwarded-for') || 'unknown-ip'
-    await rateLimit(`kirim_tulisan_${ip}`, 5, 3600)
     if (formData.get('bot_field')) return { success: false, error: 'Spam terdeteksi.' }
 
     const parsed = submitKaryaTulisSchema.safeParse({
@@ -177,10 +203,32 @@ export async function submitKaryaTulisAction(formData: FormData) {
     })
     if (!parsed.success) return { success: false, error: 'Validasi form gagal', fieldErrors: parsed.error.flatten().fieldErrors }
 
-    const suppliedFile = formData.get('file')
-    const hasAttachment = suppliedFile instanceof File && suppliedFile.size > 0
-    const validatedFile = hasAttachment ? await validateSubmissionFile(formData) : null
-    if (validatedFile && 'error' in validatedFile) return { success: false, error: validatedFile.error }
+    const rawSubmissionToken = formData.get('submissionToken')
+    if (typeof rawSubmissionToken !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawSubmissionToken)) {
+      return { success: false, error: 'Sesi formulir tidak valid. Muat ulang halaman sebelum mengirim.' }
+    }
+    const submissionToken = rawSubmissionToken.toLowerCase()
+    const rawSubmissionSignal = formData.get('submissionSession')
+    if (typeof rawSubmissionSignal !== 'string' || !z.string().uuid().safeParse(rawSubmissionSignal).success) {
+      return { success: false, error: 'Sesi formulir tidak valid. Muat ulang halaman sebelum mengirim.' }
+    }
+
+    // A committed request may have lost its response. Return its original
+    // receipt before applying the new-submission rate limit.
+    const existingSubmission = await prisma.karyaTulis.findUnique({
+      where: { idempotencyKey: submissionToken },
+      select: { id: true, submissionNumber: true },
+    })
+    if (existingSubmission) {
+      return { success: true, id: existingSubmission.id, submissionNumber: existingSubmission.submissionNumber, alreadySubmitted: true }
+    }
+
+    const rawDocumentToken = formData.get('stagedDocumentToken')
+    const hasAttachment = typeof rawDocumentToken === 'string' && rawDocumentToken.length > 0
+    const verifiedDocument = hasAttachment ? verifyStagedWritingDocument(rawDocumentToken) : null
+    if (hasAttachment && !verifiedDocument) {
+      return { success: false, error: 'Sesi unggah dokumen tidak valid atau sudah kedaluwarsa.' }
+    }
     const rawImportSessionId = formData.get('docxImportSessionId')
     const rawImportManifest = formData.get('docxImportManifest')
     const importManifest = rawImportManifest ? verifyDocxImportAssetManifest(rawImportManifest) : null
@@ -190,29 +238,50 @@ export async function submitKaryaTulisAction(formData: FormData) {
     }
     const sanitizedContent = sanitizeDocxImportHtml(parsed.data.content || '', typeof rawImportManifest === 'string' ? rawImportManifest : undefined)
     const hasDirectWriting = hasMeaningfulDirectWritingContent(sanitizedContent)
-    if (!hasDirectWriting && !validatedFile) {
-      return { success: false, error: 'Isi tulisan atau dokumen wajib dikirim.' }
+    if (!hasDirectWriting) {
+      return { success: false, error: 'Isi tulisan wajib tersedia di editor. Impor DOCX atau tulis langsung sebelum mengirim.' }
     }
-    const upload = validatedFile && 'file' in validatedFile
-      ? await storageService.uploadPrivateDocument(validatedFile.file, cloudinaryFolders.writingSubmissions)
+    // Count valid new-submit attempts only, and never include raw IP or client
+    // session values in rate-limit keys that may appear in diagnostic logs.
+    const headerList = await headers()
+    const clientIp = readClientIp(headerList.get('x-forwarded-for'), headerList.get('x-real-ip'))
+    const limit = writingSubmissionRateLimit()
+    const ipFingerprint = createHmac('sha256', env.AUTH_SECRET).update(clientIp).digest('hex')
+    const sessionFingerprint = createHmac('sha256', env.AUTH_SECRET).update(rawSubmissionSignal).digest('hex')
+    await Promise.all([
+      rateLimit(`kirim_tulisan:ip:${ipFingerprint}`, limit, 3600),
+      rateLimit(`kirim_tulisan:session:${sessionFingerprint}`, limit, 3600),
+    ])
+    const stagedDocument = hasAttachment ? await getStagedWritingDocument(rawDocumentToken) : null
+    if (stagedDocument && 'error' in stagedDocument) return { success: false, error: stagedDocument.error }
+    const upload = stagedDocument && 'staged' in stagedDocument
+      ? { publicId: stagedDocument.staged.publicId }
       : null
     const data = parsed.data
 
     try {
-      const created = await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`kirim-tulisan:${submissionToken}`}))`
+        const existing = await tx.karyaTulis.findUnique({
+          where: { idempotencyKey: submissionToken },
+          select: { id: true, submissionNumber: true },
+        })
+        if (existing) return { submission: existing, alreadySubmitted: true }
+
         const prefix = submissionPrefix()
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
         const latest = await tx.karyaTulis.findFirst({ where: { submissionNumber: { startsWith: `${prefix}-` } }, orderBy: { submissionNumber: 'desc' }, select: { submissionNumber: true } })
         const submission = await tx.karyaTulis.create({
           data: {
             submissionNumber: nextSubmissionNumber(prefix, latest?.submissionNumber),
+            idempotencyKey: submissionToken,
             title: data.title,
             category: data.category,
             topic: data.topic || null,
             summary: data.summary || null,
             authorName: data.authorName,
             authorEmail: data.authorEmail,
-            authorWhatsapp: data.authorWhatsapp,
+            authorWhatsapp: data.authorWhatsapp || null,
             authorStatus: data.authorStatus,
             authorUnit: data.authorUnit || null,
             consentAt: new Date(),
@@ -223,29 +292,42 @@ export async function submitKaryaTulisAction(formData: FormData) {
           },
           select: { id: true, submissionNumber: true },
         })
-        if (upload && validatedFile && 'file' in validatedFile) {
+        if (upload && stagedDocument && 'staged' in stagedDocument) {
           await tx.karyaTulisVersion.create({
             data: {
               karyaTulisId: submission.id,
               versionNumber: 1,
-              originalFilename: validatedFile.file.name,
+              originalFilename: stagedDocument.staged.filename,
               filePublicId: upload.publicId,
             },
           })
         }
-        return submission
+        return { submission, alreadySubmitted: false }
       })
-      if (importManifest && typeof rawImportManifest === 'string') {
+      if (result.alreadySubmitted && upload) {
+        await storageService.deleteFile(upload.publicId, 'raw', 'authenticated').catch(async (cleanupError) => {
+          await logRequestError(cleanupError, { workflow: 'writing.duplicate_attachment_cleanup' })
+        })
+      }
+      if (result.alreadySubmitted && importManifest) {
+        const protectedPublicIds = await getPersistedDocxImportReferences(importManifest.assets, importManifest.sessionId)
+        if (protectedPublicIds) {
+          await discardDocxImportAssets(importManifest.sessionId, protectedPublicIds).catch(async (cleanupError) => {
+            await logRequestError(cleanupError, { workflow: 'writing.duplicate_docx_cleanup' })
+          })
+        }
+      }
+      if (!result.alreadySubmitted && importManifest && typeof rawImportManifest === 'string') {
         try {
           await finalizeDocxImportAssets(rawImportManifest, sanitizedContent)
         } catch (cleanupError) {
           // Submission is already durable. Reference-aware stale cleanup will
           // protect the referenced asset and retry removal of its temp tag.
-          console.error('Finalize DOCX import images error:', cleanupError)
+          await logRequestError(cleanupError, { workflow: 'writing.docx_finalize' })
         }
       }
       revalidatePath('/admin/kirim-tulisan')
-      return { success: true, id: created.id, submissionNumber: created.submissionNumber }
+      return { success: true, id: result.submission.id, submissionNumber: result.submission.submissionNumber, alreadySubmitted: result.alreadySubmitted }
     } catch (error) {
       if (upload) await storageService.deleteFile(upload.publicId, 'raw', 'authenticated').catch(() => undefined)
       throw error
@@ -253,7 +335,7 @@ export async function submitKaryaTulisAction(formData: FormData) {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Terjadi kesalahan sistem. Silakan coba lagi.'
     if (message.includes('Terlalu banyak')) return { success: false, error: message }
-    console.error('Submit Kirim Tulisan error:', error)
+    await logRequestError(error, { workflow: 'writing.submit' })
     return { success: false, error: 'Terjadi kesalahan sistem. Silakan coba lagi.' }
   }
 }
@@ -269,6 +351,30 @@ export async function getKaryaTulisQueue() {
       versions: { select: { versionNumber: true, originalFilename: true }, orderBy: { versionNumber: 'desc' } },
     },
   })
+}
+
+export async function getKaryaTulisReviewDetail(id: string) {
+  await requireWritingReviewAccess()
+  const submission = await prisma.karyaTulis.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      id: true,
+      submissionNumber: true,
+      title: true,
+      category: true,
+      summary: true,
+      content: true,
+      status: true,
+      authorName: true,
+      createdAt: true,
+      reviewNotes: true,
+      articleDraft: { select: { id: true } },
+      versions: { select: { versionNumber: true, originalFilename: true }, orderBy: { versionNumber: 'desc' } },
+    },
+  })
+
+  if (!submission) return null
+  return { ...submission, content: sanitizeArticleHtml(submission.content || '') }
 }
 
 export async function requestKaryaTulisRevisionAction(id: string, notes: string) {
@@ -305,7 +411,14 @@ export async function requestKaryaTulisRevisionAction(id: string, notes: string)
 
 export async function setKaryaTulisReviewStatusAction(id: string, status: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED', notes?: string) {
   const user = await requireWritingReviewAccess()
-  const reviewNotes = notes?.trim().slice(0, 3000) || null
+  let reviewNotes = notes?.trim().slice(0, 3000) || null
+  if (status === 'REJECTED') {
+    const rejectionReason = revisionNotesSchema.safeParse(notes ?? '')
+    if (!rejectionReason.success) {
+      throw new ValidationError(rejectionReason.error.issues[0]?.message || 'Alasan penolakan wajib diisi.')
+    }
+    reviewNotes = rejectionReason.data
+  }
   const submission = await prisma.karyaTulis.findFirst({ where: { id, deletedAt: null }, select: { id: true, status: true } })
   if (!submission) throw new NotFoundError('Karya Tulis tidak ditemukan.')
   const reviewEligible: KaryaTulisStatus[] = [KaryaTulisStatus.SUBMITTED, KaryaTulisStatus.RESUBMITTED]
@@ -333,18 +446,25 @@ export async function createArticleDraftFromKaryaTulisAction(id: string) {
     where: { id, deletedAt: null },
     select: { id: true, submissionNumber: true, title: true, content: true, category: true, summary: true, authorName: true, status: true, articleDraft: { select: { id: true } } },
   })
-  if (!submission) throw new NotFoundError('Karya Tulis tidak ditemukan.')
-  if (submission.articleDraft) return { success: true, postId: submission.articleDraft.id, existing: true }
-  if (submission.status !== KaryaTulisStatus.APPROVED) throw new ForbiddenError('Hanya Karya Tulis APPROVED yang dapat dibuat menjadi draft.')
-  const categorySlug = submission.category?.trim().toLowerCase()
-  const category = await prisma.category.findFirst({ where: { slug: categorySlug, deletedAt: null }, select: { id: true } })
+    if (!submission) throw new NotFoundError('Karya Tulis tidak ditemukan.')
+    if (submission.articleDraft) return { success: true, postId: submission.articleDraft.id, existing: true }
+    if (submission.status !== KaryaTulisStatus.APPROVED) throw new ForbiddenError('Hanya Karya Tulis APPROVED yang dapat dibuat menjadi draft.')
+    const content = sanitizeArticleHtml(submission.content || '')
+    if (!hasMeaningfulDirectWritingContent(content)) {
+      throw new ValidationError('Naskah belum memiliki isi yang dapat ditinjau. Minta penulis mengirim revisi berisi naskah sebelum membuat draft.')
+    }
+    const categorySlug = submission.category?.trim().toLowerCase()
+    if (!categorySlug) {
+      throw new ValidationError('Kategori tulisan belum tersedia. Lengkapi kategori kiriman sebelum membuat draf publikasi.')
+    }
+    const category = await prisma.category.findFirst({ where: { slug: categorySlug, deletedAt: null }, select: { id: true } })
   if (!category) throw new NotFoundError('Kategori publikasi tujuan tidak ditemukan.')
   const baseSlug = submission.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 130) || 'draft-tulisan'
   const slug = `${baseSlug}-${submission.submissionNumber.toLowerCase()}`
   let result: { id: string }
   try {
     result = await prisma.$transaction(async (tx) => {
-      const post = await tx.post.create({ data: { title: submission.title, slug, content: sanitizeArticleHtml(submission.content || ''), excerpt: submission.summary, thumbnailUrl: '', status: 'DRAFT', authorId: user.id, authorName: submission.authorName, categoryId: category.id, writingSubmissionId: submission.id, createdBy: user.id }, select: { id: true } })
+        const post = await tx.post.create({ data: { title: submission.title, slug, content, excerpt: submission.summary, thumbnailUrl: '', status: 'DRAFT', authorId: user.id, authorName: submission.authorName, categoryId: category.id, writingSubmissionId: submission.id, createdBy: user.id }, select: { id: true } })
       await tx.karyaTulis.update({ where: { id: submission.id }, data: { status: KaryaTulisStatus.ARTICLE_DRAFT_CREATED, updatedBy: user.id } })
       await tx.auditLog.create({ data: { action: 'CREATE', entity: 'Post', entityId: post.id, userId: user.id, newData: JSON.stringify({ writingSubmissionId: submission.id, status: 'DRAFT' }) } })
       return post
@@ -422,7 +542,7 @@ export async function submitKaryaTulisRevisionAction(token: string, formData: Fo
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Terjadi kesalahan sistem.'
     if (message.includes('Terlalu banyak')) return { success: false, error: message }
-    console.error('Submit Kirim Tulisan revision error:', error)
+    await logRequestError(error, { workflow: 'writing.revision_submit' })
     return { success: false, error: 'Terjadi kesalahan sistem. Silakan coba lagi.' }
   }
 }

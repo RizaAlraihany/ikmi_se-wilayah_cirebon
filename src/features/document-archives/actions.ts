@@ -1,8 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { isOrganizationAdminRole, isSuperAdminRole } from '@/core/auth/roles'
-import { requirePermission } from '@/core/authorization/guards'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { rateLimit } from '@/core/security/rate-limiter'
 import { validateDocumentSignature } from '@/core/storage/file-validator'
@@ -16,11 +15,7 @@ function actionErrorMessage(error: unknown) {
 }
 
 async function requireDocumentManager() {
-  const user = await requirePermission('document_archive.manage')
-  if (!isOrganizationAdminRole(user.roleId) && !isSuperAdminRole(user.roleId)) {
-    throw new ForbiddenError('Arsip dokumen hanya dapat dikelola oleh Admin Organisasi.')
-  }
-  return user
+  return requireSuperAdmin()
 }
 
 export async function createDocumentArchiveAction(formData: FormData) {

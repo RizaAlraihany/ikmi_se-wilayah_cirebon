@@ -1,13 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { assignStructureSchema, AssignStructureInput } from './schemas'
+import { assignStructureSchema, AssignStructureInput, updateStructureAssignmentOrderSchema } from './schemas'
 import { structureService } from './services'
 import { ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { requirePermission, requireRoleForUser } from '@/core/authorization/guards'
 import { safeActionError } from '@/core/errors/safe-action-error'
 
-function actionErrorMessage(error: unknown) {
+async function actionErrorMessage(error: unknown) {
   return safeActionError(error, 'Struktur organisasi belum dapat diperbarui.', 'structure.update')
 }
 
@@ -34,7 +34,7 @@ export async function assignStructureAction(periodId: string, data: AssignStruct
 
     return { success: true, message: 'Penugasan berhasil ditambahkan' }
   } catch (error) {
-    return { success: false, message: actionErrorMessage(error) }
+    return { success: false, message: await actionErrorMessage(error) }
   }
 }
 
@@ -52,6 +52,26 @@ export async function removeStructureAssignmentAction(assignmentId: string) {
 
     return { success: true, message: 'Penugasan berhasil diarsipkan' }
   } catch (error) {
-    return { success: false, message: actionErrorMessage(error) }
+    return { success: false, message: await actionErrorMessage(error) }
+  }
+}
+
+export async function updateStructureAssignmentOrderAction(assignmentId: string, data: { sortOrder: number }) {
+  try {
+    const user = await requireStructureManager()
+    const parsed = updateStructureAssignmentOrderSchema.safeParse(data)
+    if (!parsed.success) return { success: false, message: 'Urutan tidak valid.' }
+
+    await structureService.updateAssignmentOrder(assignmentId, parsed.data, user.id)
+
+    revalidatePath('/admin/organization/structure')
+    revalidatePath('/struktur')
+    revalidatePath('/tentang')
+    revalidatePath('/tentang-kami')
+    revalidatePath('/tentang/struktur')
+
+    return { success: true, message: 'Urutan pengurus berhasil diperbarui.' }
+  } catch (error) {
+    return { success: false, message: await actionErrorMessage(error) }
   }
 }

@@ -19,7 +19,7 @@ import {
   type DashboardNavGroup,
 } from './dashboard-navigation'
 import { DashboardProfileDropdown } from './dashboard-profile-dropdown'
-import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -53,7 +53,7 @@ export default async function DashboardLayout({
     sessionUser = await requireAuth()
   } catch (error) {
     if (error instanceof UnauthorizedError) redirect('/login')
-    logger.error(error, { scope: 'dashboard.layout', phase: 'auth' })
+    await logRequestError(error, { workflow: 'dashboard.layout.auth' })
     throw error
   }
 
@@ -77,7 +77,7 @@ export default async function DashboardLayout({
       }),
     )
   } catch (error) {
-    logger.error(error, { scope: 'dashboard.layout', phase: 'data-load', userId: sessionUser.id })
+    await logRequestError(error, { workflow: 'dashboard.layout.data_load' })
     throw error
   }
 

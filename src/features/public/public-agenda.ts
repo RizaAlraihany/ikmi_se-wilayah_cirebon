@@ -1,7 +1,7 @@
 import { addMonths, subMonths } from 'date-fns'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/core/database/prisma'
-import { expandAgendaOccurrences } from '@/features/agendas/domain'
+import { deriveAgendaStatus, expandAgendaOccurrences } from '@/features/agendas/domain'
 
 export const publicAgendaSelect = {
   id: true,
@@ -50,12 +50,34 @@ function toPublicOccurrences(agendas: PublicAgendaRecord[], rangeStart: Date, ra
     .sort((left, right) => left.start.getTime() - right.start.getTime())
 }
 
-async function findPublicAgendas(includeCompleted: boolean) {
+export function selectNearestHomepageAgendas<T extends {
+  start: Date
+  end: Date | null
+  status: string
+  scheduleType: string
+}>(agendas: readonly T[], now = new Date()): T[] {
+  return agendas
+    .filter((agenda) => {
+      const status = deriveAgendaStatus({
+        startDatetime: agenda.start,
+        endDatetime: agenda.end,
+        status: agenda.status,
+        scheduleType: agenda.scheduleType,
+      }, now)
+      return status === 'AKAN_DATANG' || status === 'BERJALAN'
+    })
+    .sort((left, right) => left.start.getTime() - right.start.getTime())
+    .slice(0, 3)
+}
+
+async function findPublicAgendas() {
   return prisma.agenda.findMany({
     where: {
       deletedAt: null,
       visibility: 'PUBLIC',
-      status: { notIn: includeCompleted ? ['ARCHIVED', 'DRAFT'] : ['ARCHIVED', 'DRAFT', 'COMPLETED'] },
+      // The saved COMPLETED value can be stale; public status is derived from
+      // the occurrence dates. Only hidden lifecycle states exclude a record.
+      status: { notIn: ['ARCHIVED', 'DRAFT'] },
     },
     select: publicAgendaSelect,
   })
@@ -63,7 +85,7 @@ async function findPublicAgendas(includeCompleted: boolean) {
 
 export async function getPublicAgendaOccurrences(now = new Date()) {
   const rangeEnd = addMonths(now, 6)
-  const agendas = await findPublicAgendas(false)
+  const agendas = await findPublicAgendas()
 
   return toPublicOccurrences(agendas, now, rangeEnd)
     .filter((occurrence) => (occurrence.end ?? occurrence.start) >= now)
@@ -71,7 +93,7 @@ export async function getPublicAgendaOccurrences(now = new Date()) {
 
 export async function getCompletedPublicAgendaOccurrences(now = new Date()) {
   const rangeStart = subMonths(now, 12)
-  const agendas = await findPublicAgendas(true)
+  const agendas = await findPublicAgendas()
 
   return toPublicOccurrences(agendas, rangeStart, now)
     .filter((occurrence) => {

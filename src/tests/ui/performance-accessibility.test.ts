@@ -59,7 +59,7 @@ describe('Phase 21 — Performance and accessibility', () => {
       'src/app/(public)/page.tsx',
       'src/app/(public)/program/[slug]/page.tsx',
       'src/app/(public)/agenda/[slug]/page.tsx',
-      'src/app/(public)/publikasi/[...segments]/page.tsx',
+      'src/app/(publication)/publikasi/[...segments]/page.tsx',
     ]
 
     for (const page of serverPages) {

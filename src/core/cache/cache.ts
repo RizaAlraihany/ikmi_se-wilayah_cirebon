@@ -1,5 +1,6 @@
 import { redis } from './redis'
 import { logger } from '../monitoring/logger'
+import { logRequestError } from '../monitoring/request-error'
 
 class CacheService {
   private store: Map<string, { value: unknown; expiry: number | null }> = new Map()
@@ -26,8 +27,10 @@ class CacheService {
     return process.env.NODE_ENV !== 'production'
   }
 
-  private securityStoreUnavailable(key: string): never {
-    logger.error('Redis security store unavailable; refusing security-sensitive cache operation', { key })
+  private async securityStoreUnavailable(): Promise<never> {
+    await logRequestError(new Error('Security cache unavailable'), {
+      workflow: 'cache.security_store_unavailable',
+    })
     throw new Error('Security cache unavailable')
   }
 
@@ -123,11 +126,11 @@ class CacheService {
         const result = await this.executeWithTimeout(redis!.set(key, value, { nx: true, ex: ttlSeconds }), 500)
         return result === 'OK'
       } catch {
-        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable(key)
+        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable()
         logger.warn('Redis security set-if-absent failed / timed out, falling back to memory cache', { key })
       }
     } else if (!this.securityFallbackAllowed()) {
-      return this.securityStoreUnavailable(key)
+      return this.securityStoreUnavailable()
     }
 
     const item = this.store.get(key)
@@ -144,11 +147,11 @@ class CacheService {
         const data = await this.executeWithTimeout(redis!.get<T>(key), 500)
         return data ?? null
       } catch {
-        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable(key)
+        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable()
         logger.warn('Redis security get failed / timed out, falling back to memory cache', { key })
       }
     } else if (!this.securityFallbackAllowed()) {
-      return this.securityStoreUnavailable(key)
+      return this.securityStoreUnavailable()
     }
 
     const item = this.store.get(key)
@@ -174,11 +177,11 @@ class CacheService {
         )
         return result === 1
       } catch {
-        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable(key)
+        if (!this.securityFallbackAllowed()) return this.securityStoreUnavailable()
         logger.warn('Redis security compare-delete failed / timed out, falling back to memory cache', { key })
       }
     } else if (!this.securityFallbackAllowed()) {
-      return this.securityStoreUnavailable(key)
+      return this.securityStoreUnavailable()
     }
 
     const item = this.store.get(key)

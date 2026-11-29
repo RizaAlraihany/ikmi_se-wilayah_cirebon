@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-type HeadingLevel = 'h2' | 'h3'
+type HeadingLevel = 'h1' | 'h2' | 'h3'
 
 type GlobalSectionHeaderProps = {
   title: ReactNode
@@ -12,7 +12,7 @@ type GlobalSectionHeaderProps = {
   className?: string
 }
 
-/** Shared section-heading hierarchy for public pages. */
+/** Shared heading hierarchy for public pages. */
 export function GlobalSectionHeader({
   title,
   description,

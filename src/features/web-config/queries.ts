@@ -55,9 +55,22 @@ export const webConfigQueries = {
     })
   },
 
+  async getAboutContentForEditor(): Promise<AboutContentInput> {
+    const config = await this.getWebConfigByKey('about_page')
+    return normalizeAboutContent(parseJsonValue(config?.valueJson))
+  },
+
   async getPublicAboutContent(): Promise<AboutContentInput> {
     const config = await this.getWebConfigByKey('about_page')
     return normalizeAboutContent(parseJsonValue(config?.valueJson))
+  },
+
+  async getPublicAboutExtendedContent(): Promise<Record<string, unknown> | null> {
+    const config = await this.getWebConfigByKey('about_page_extended')
+    const content = parseJsonValue(config?.valueJson)
+    return content && typeof content === 'object' && !Array.isArray(content)
+      ? content as Record<string, unknown>
+      : null
   },
 
   async getPublicPageHeroes(): Promise<PageHeroesContentInput> {

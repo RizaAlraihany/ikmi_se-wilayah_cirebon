@@ -1,9 +1,11 @@
 import { AuditAction, NotificationType } from '@prisma/client'
 import { prisma } from '@/core/database/prisma'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { noopPushProvider } from '@/core/notifications'
 import { notificationService } from '@/features/notifications/services'
 import { LPJ_VERIFY_BPH_PERMISSION } from '@/core/authorization/permission-ids'
+import { ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { serializeAuditData } from '@/features/audit/audit-data'
 import { eventBus } from './event-bus'
 import { EventName } from './event-types'
@@ -38,6 +40,20 @@ async function usersByDepartment(term: string) {
           { name: { contains: term } },
         ],
       },
+    },
+    select: { id: true },
+  })
+}
+
+async function registrationReviewers() {
+  return prisma.user.findMany({
+    where: {
+      deletedAt: null,
+      roleId: { in: [...ORGANIZATION_DASHBOARD_ROLE_IDS] },
+      OR: [
+        { roleId: 'super_admin' },
+        { role: { permissions: { some: { permissionId: 'registration.review' } } } },
+      ],
     },
     select: { id: true },
   })
@@ -129,7 +145,7 @@ export function registerEventHandlers() {
         },
       })
     } catch (error) {
-      logger.error(error, { event: 'audit.log' })
+      await logRequestError(error, { event: 'audit.log' })
     }
   })
 
@@ -199,17 +215,14 @@ export function registerEventHandlers() {
   })
 
   eventBus.on('registration.created', async (payload) => {
-    const recipients = uniqueIds([
-      ...(await usersByDepartment('Kaderisasi')),
-      ...(await usersByPermission('registration.review')),
-    ])
+    const recipients = uniqueIds(await registrationReviewers())
 
     await notifyUsers({
       userIds: recipients,
       type: NotificationType.REGISTRATION,
       title: 'Pendaftaran baru masuk',
       message: 'Terdapat pendaftaran anggota baru yang perlu ditinjau.',
-      actionUrl: `/dashboard/admin/membership/registrations`,
+      actionUrl: `/admin/organization/registrations`,
       event: 'registration.created',
       entityId: payload.registrationId,
     })
@@ -217,11 +230,11 @@ export function registerEventHandlers() {
 
   eventBus.on('registration.approved', async (payload) => {
     await notifyUsers({
-      userIds: await systemManagers(),
+      userIds: uniqueIds(await registrationReviewers()),
       type: NotificationType.REGISTRATION,
       title: 'Pendaftaran disetujui',
       message: 'Pendaftaran anggota telah disetujui dan siap diproses lanjutan.',
-      actionUrl: `/dashboard/admin/membership/registrations`,
+      actionUrl: `/admin/organization/registrations`,
       event: 'registration.approved',
       entityId: payload.registrationId,
     })
@@ -229,28 +242,25 @@ export function registerEventHandlers() {
 
   eventBus.on('registration.rejected', async (payload) => {
     await notifyUsers({
-      userIds: await systemManagers(),
+      userIds: uniqueIds(await registrationReviewers()),
       type: NotificationType.REGISTRATION,
       title: 'Pendaftaran ditolak',
       message: 'Pendaftaran anggota telah ditolak dalam proses review.',
-      actionUrl: `/dashboard/admin/membership/registrations`,
+      actionUrl: `/admin/organization/registrations`,
       event: 'registration.rejected',
       entityId: payload.registrationId,
     })
   })
 
   eventBus.on('registration.reminder.pending', async (payload) => {
-    const recipients = uniqueIds([
-      ...(await usersByDepartment('Kaderisasi')),
-      ...(await usersByPermission('registration.review')),
-    ])
+    const recipients = uniqueIds(await registrationReviewers())
 
     await notifyUsers({
       userIds: recipients,
       type: NotificationType.REGISTRATION,
       title: 'Reminder verifikasi pendaftaran',
       message: 'Masih ada pendaftaran anggota yang menunggu verifikasi.',
-      actionUrl: `/dashboard/admin/membership/registrations`,
+      actionUrl: `/admin/organization/registrations`,
       event: 'registration.reminder.pending',
       entityId: payload.registrationId,
     })
@@ -262,7 +272,7 @@ export function registerEventHandlers() {
       type: NotificationType.REGISTRATION,
       title: 'Anggota aktif dibuat',
       message: 'Calon anggota telah dipromosikan menjadi anggota aktif.',
-      actionUrl: `/dashboard/admin/membership/members`,
+      actionUrl: `/dashboard/profile`,
       event: 'member.activated',
       entityId: payload.userId,
     })

@@ -8,6 +8,7 @@ function source(path: string) {
 describe('public PRD information architecture', () => {
   it('keeps the homepage editorial sequence on current public routes', () => {
     const home = source('src/app/(public)/page.tsx')
+    const agenda = source('src/features/public/public-agenda.ts')
 
     expect(home).toContain('Akses cepat')
     expect(home).toContain('href={homepageContent.profile.ctaHref}')
@@ -23,13 +24,14 @@ describe('public PRD information architecture', () => {
     expect(home).toContain('<details')
     expect(home).toContain('href={homepageContent.cta.href}')
     expect(home).toContain('getPublicAgendaOccurrences')
-    expect(home).toContain('=== "AKAN_DATANG"')
+    expect(home).toContain('selectNearestHomepageAgendas(agendas, now)')
     expect(home).toContain('const featuredCampaign = activeCampaigns[0] ?? null')
     expect(home).toContain('campaignDesktopImage')
     expect(home).toContain('campaignMobileImage')
     expect(home).toContain('campaignPhasePresentation')
-    expect(home).toContain('.sort((left, right) =>')
-    expect(home).toContain('.slice(0, 3)')
+    expect(agenda).toContain("status === 'AKAN_DATANG' || status === 'BERJALAN'")
+    expect(agenda).toContain('.sort((left, right) => left.start.getTime() - right.start.getTime())')
+    expect(agenda).toContain('.slice(0, 3)')
     expect(home).not.toContain('getPublicPrograms')
     expect(home).not.toContain('deriveProgramStatus')
     expect(home).not.toContain('Program terbaru akan ditampilkan')

@@ -9,6 +9,7 @@ import type { SessionUser } from '@/core/authorization/rbac'
 import { cloudinaryFolders, storageService } from '@/core/storage/storage-service'
 import { MAX_IMAGE_SIZE, validateImageSignature } from '@/core/storage/file-validator'
 import { PUBLICATION_CATEGORY_SLUGS } from '@/features/categories/schemas'
+import { derivePublicationExcerpt } from './publication-excerpt'
 
 const BLOGGER_SOURCE_PROVIDER = 'BLOGGER'
 const MAX_IMPORT_POSTS = 100
@@ -99,14 +100,6 @@ async function fetchBloggerPosts() {
   } while (pageToken && posts.length < MAX_IMPORT_POSTS)
 
   return posts
-}
-
-function toExcerpt(content: string) {
-  const plainText = content
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plainText.length > 220 ? `${plainText.slice(0, 217).trimEnd()}...` : plainText
 }
 
 function toSlug(title: string) {
@@ -335,7 +328,7 @@ export const bloggerImportService = {
             title: source.title,
             slug: await resolveUniqueSlug(tx, toSlug(source.title)),
             content,
-            excerpt: toExcerpt(content) || null,
+            excerpt: derivePublicationExcerpt(content, source.title) || null,
             thumbnailUrl: null,
             thumbnailPublicId: null,
             ogImageUrl: null,

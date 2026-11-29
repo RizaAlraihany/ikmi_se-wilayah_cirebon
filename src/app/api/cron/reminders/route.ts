@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { reminderJob } from '@/jobs/reminder-job'
 import { env } from '@/core/config/env'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 
 // Endpoint ini bisa dipanggil oleh cron-job.org atau vercel cron
 // Menggunakan Authorization Header dengan token rahasia untuk keamanan
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     })
 
   } catch (error) {
-    logger.error(error, { job: 'cron.reminders' })
+    await logRequestError(error, { job: 'cron.reminders' })
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

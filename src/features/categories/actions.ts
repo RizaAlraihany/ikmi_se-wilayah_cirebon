@@ -18,7 +18,7 @@ export async function createCategoryAction(data: CategoryCreateInput) {
     revalidatePath('/publikasi')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Kategori belum dapat dibuat.', 'category.create') }
+    return { error: await safeActionError(error, 'Kategori belum dapat dibuat.', 'category.create') }
   }
 }
 
@@ -33,7 +33,7 @@ export async function updateCategoryAction(data: CategoryUpdateInput) {
     revalidatePath('/publikasi')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Kategori belum dapat diperbarui.', 'category.update') }
+    return { error: await safeActionError(error, 'Kategori belum dapat diperbarui.', 'category.update') }
   }
 }
 
@@ -48,6 +48,6 @@ export async function deleteCategoryAction(id: string) {
     revalidatePath('/publikasi')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Kategori belum dapat dihapus.', 'category.delete') }
+    return { error: await safeActionError(error, 'Kategori belum dapat dihapus.', 'category.delete') }
   }
 }

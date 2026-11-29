@@ -14,7 +14,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${ARTICLE_MEDIA_CSP_SOURCES.join(' ')}`,
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.cloudinary.com",
   "media-src 'self' https://res.cloudinary.com",
   "frame-src 'self' https://www.google.com https://maps.google.com https://*.google.com",
   "worker-src 'self' blob:",

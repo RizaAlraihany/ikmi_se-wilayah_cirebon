@@ -15,3 +15,18 @@ export const REGISTRATION_TRANSITIONS: Record<RegStatus, RegStatus[]> = {
 export function canTransitionRegistration(from: RegStatus, to: RegStatus) {
   return REGISTRATION_TRANSITIONS[from]?.includes(to) ?? false
 }
+
+export function isRegistrationReference(value: string) {
+  return /^REG-\d{4}-\d{4,}$/.test(value)
+}
+
+export function registrationSubmitRateLimit(value = process.env.REGISTRATION_SUBMISSION_LIMIT_PER_HOUR) {
+  if (value === undefined || value.trim() === '') return 5
+  const normalized = value.trim()
+  if (!/^\d+$/.test(normalized)) throw new Error('REGISTRATION_SUBMISSION_LIMIT_PER_HOUR harus berupa bilangan bulat 1-1000.')
+  const limit = Number(normalized)
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+    throw new Error('REGISTRATION_SUBMISSION_LIMIT_PER_HOUR harus berupa bilangan bulat 1-1000.')
+  }
+  return limit
+}

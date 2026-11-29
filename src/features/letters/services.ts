@@ -2,9 +2,9 @@ import { letterRepository } from './repository'
 import { letterQueries } from './queries'
 import { CreateLetterInput, UpdateLetterInput } from './schemas'
 import { prisma } from '@/core/database/prisma'
-import { can, SessionUser } from '@/core/authorization/rbac'
-import { ForbiddenError } from '@/core/errors/custom-errors'
+import { SessionUser } from '@/core/authorization/rbac'
 import { eventBus } from '@/core/events'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 
 export const letterService = {
   async generateLetterNumber(type: 'IN' | 'OUT', date: Date): Promise<string> {
@@ -34,8 +34,7 @@ export const letterService = {
   },
 
   async createLetter(data: CreateLetterInput, user: SessionUser) {
-    const isAuthorized = await can('letter.create', user)
-    if (!isAuthorized) throw new ForbiddenError('Akses ditolak: tidak dapat membuat surat')
+    const actor = await requireSuperAdminForUser(user.id)
 
     const letter = await prisma.$transaction(async () => {
       const letterNumber = await this.generateLetterNumber(data.type, data.date)
@@ -52,20 +51,19 @@ export const letterService = {
           entity: 'Letter',
           entityId: letter.id,
           newData: JSON.stringify(letter),
-          userId: user.id
+            userId: actor.id
         }
       })
 
       return letter
     })
 
-    await eventBus.emit('letter.created', { id: letter.id, type: letter.type, createdBy: user.id })
+    await eventBus.emit('letter.created', { id: letter.id, type: letter.type, createdBy: actor.id })
     return letter
   },
 
   async updateLetter(id: string, data: UpdateLetterInput, user: SessionUser) {
-    const isAuthorized = await can('letter.update', user)
-    if (!isAuthorized) throw new ForbiddenError('Akses ditolak: tidak dapat mengubah surat')
+    const actor = await requireSuperAdminForUser(user.id)
 
     const letter = await prisma.letter.findUnique({ where: { id } })
     if (!letter) throw new Error('Surat tidak ditemukan')
@@ -79,7 +77,7 @@ export const letterService = {
           entityId: id,
           oldData: JSON.stringify(letter),
           newData: JSON.stringify(updated),
-          userId: user.id
+          userId: actor.id
         }
       })
       return updated
@@ -87,8 +85,7 @@ export const letterService = {
   },
 
   async deleteLetter(id: string, user: SessionUser) {
-    const isAuthorized = await can('letter.delete', user)
-    if (!isAuthorized) throw new ForbiddenError('Akses ditolak: tidak dapat menghapus surat')
+    const actor = await requireSuperAdminForUser(user.id)
 
     const letter = await prisma.letter.findUnique({ where: { id } })
     if (!letter) throw new Error('Surat tidak ditemukan')
@@ -98,7 +95,7 @@ export const letterService = {
         where: { id },
         data: {
           deletedAt: new Date(),
-          updatedBy: user.id,
+          updatedBy: actor.id,
         },
       })
       await tx.auditLog.create({
@@ -107,7 +104,7 @@ export const letterService = {
           entity: 'Letter',
           entityId: id,
           oldData: JSON.stringify(letter),
-          userId: user.id
+          userId: actor.id
         }
       })
       return deleted

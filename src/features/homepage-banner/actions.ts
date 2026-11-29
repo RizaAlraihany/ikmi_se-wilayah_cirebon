@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { ZodError } from 'zod'
 import { requireAuth } from '@/core/authorization/guards'
 import { AppError } from '@/core/errors/custom-errors'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { parseJakartaCampaignDatetime } from './domain'
 import { homepageBannerService } from './services'
 
@@ -18,7 +19,7 @@ function campaignFormInput(formData: FormData) {
     headline: formData.get('headline'),
     supportingText: optionalString(formData.get('supportingText')),
     desktopImage: formData.get('desktopImage'),
-    mobileImage: formData.get('mobileImage'),
+    mobileImage: optionalString(formData.get('mobileImage')),
     ctaLabel: optionalString(formData.get('ctaLabel')),
     ctaUrl: optionalString(formData.get('ctaUrl')),
     status: formData.get('status') || 'DRAFT',
@@ -29,10 +30,10 @@ function campaignFormInput(formData: FormData) {
   }
 }
 
-function safeActionError(error: unknown) {
+async function safeActionError(error: unknown) {
   if (error instanceof ZodError) return error.issues[0]?.message || 'Data banner tidak valid.'
   if (error instanceof AppError && error.statusCode < 500) return error.message
-  console.error('Homepage banner action failed.', error)
+  await logRequestError(error, { workflow: 'homepage_banner.action' })
   return 'Banner belum dapat disimpan. Coba lagi.'
 }
 
@@ -53,7 +54,7 @@ export async function createHomepageBanner(formData: FormData) {
     revalidateCampaignRoutes()
     return { success: true as const, data: { id: banner.id } }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }
 
@@ -64,7 +65,7 @@ export async function updateHomepageBanner(id: string, formData: FormData) {
     revalidateCampaignRoutes()
     return { success: true as const, data: { id: banner.id } }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }
 
@@ -75,6 +76,6 @@ export async function archiveHomepageBanner(id: string) {
     revalidateCampaignRoutes()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error) }
+    return { success: false as const, error: await safeActionError(error) }
   }
 }

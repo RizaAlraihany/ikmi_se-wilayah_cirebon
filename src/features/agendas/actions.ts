@@ -5,7 +5,7 @@ import { ZodError } from 'zod'
 import { requirePermission, requireRoleForUser } from '@/core/authorization/guards'
 import { ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { AppError } from '@/core/errors/custom-errors'
-import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { agendaService } from './services'
 
 function revalidateAgendaViews(id?: string) {
@@ -16,10 +16,10 @@ function revalidateAgendaViews(id?: string) {
   if (id) revalidatePath(`/admin/agendas/${id}`)
 }
 
-function errorMessage(error: unknown, fallback: string) {
+async function errorMessage(error: unknown, fallback: string) {
   if (error instanceof ZodError) return error.issues[0]?.message ?? fallback
   if (error instanceof AppError && error.statusCode < 500) return error.message
-  logger.error('Agenda action failed', { error })
+  await logRequestError(error, { workflow: 'agenda.action' })
   return fallback
 }
 
@@ -35,7 +35,7 @@ export async function createAgendaAction(input: unknown) {
     revalidateAgendaViews()
     return { success: true, data: agenda }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal membuat Agenda.') }
+    return { success: false, error: await errorMessage(error, 'Gagal membuat Agenda.') }
   }
 }
 
@@ -46,7 +46,7 @@ export async function updateAgendaAction(id: string, input: unknown) {
     revalidateAgendaViews(id)
     return { success: true, data: agenda }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal memperbarui Agenda.') }
+    return { success: false, error: await errorMessage(error, 'Gagal memperbarui Agenda.') }
   }
 }
 
@@ -57,6 +57,6 @@ export async function archiveAgendaAction(id: string) {
     revalidateAgendaViews()
     return { success: true }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal mengarsipkan Agenda.') }
+    return { success: false, error: await errorMessage(error, 'Gagal mengarsipkan Agenda.') }
   }
 }

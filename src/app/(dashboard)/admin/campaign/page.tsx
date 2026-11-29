@@ -64,6 +64,7 @@ export default async function AdminCampaignPage() {
                   </h2>
                   <p className="break-words text-sm leading-6 text-text-secondary">{banner.headline}</p>
                   {banner.program ? <p className="mt-2 break-words text-xs font-semibold text-text-muted">Program: {banner.program.name}</p> : null}
+                  {banner.phase === 'AFTER' && !banner.publicationAvailable ? <p role="status" className="mt-2 border-l-2 border-warning bg-warning-surface px-3 py-2 text-sm leading-5 text-warning-foreground">Banner berita acara memerlukan tautan ke publikasi yang sedang terbit. Banner disembunyikan dari homepage sampai tujuan diperbarui.</p> : null}
                 </div>
                 <div className="min-w-0 space-y-2 text-xs leading-5 text-text-secondary md:text-right">
                   {banner.startAt ? <p className="flex items-start gap-2 md:justify-end"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" /><span>Mulai<br />{formatDateTime(banner.startAt)} WIB</span></p> : <p>Aktif tanpa waktu mulai</p>}

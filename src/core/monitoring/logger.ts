@@ -6,15 +6,19 @@ type LogLevel = 'info' | 'warn' | 'error' | 'fatal'
 type LogContext = Record<string, unknown>
 
 function serializeError(error: unknown) {
-  if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      stack: isProduction ? undefined : error.stack,
-    }
-  }
+  // Exception messages and stacks can contain submitted content, PII, tokens,
+  // URLs, or database details. Keep only a safe failure category in logs.
+  const type = error instanceof TypeError
+    ? 'TypeError'
+    : error instanceof RangeError
+      ? 'RangeError'
+      : error instanceof SyntaxError
+        ? 'SyntaxError'
+        : error instanceof Error
+          ? 'Error'
+          : 'NonErrorThrown'
 
-  return { message: String(error) }
+  return { type }
 }
 
 function write(level: LogLevel, message: string, context?: LogContext) {
@@ -75,6 +79,7 @@ export const logger = {
   request(context: {
     method: string
     path: string
+    requestId?: string
     status?: number
     userId?: string
     durationMs?: number

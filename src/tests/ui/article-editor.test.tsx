@@ -71,4 +71,15 @@ describe('ArticleEditor', () => {
 
     expect(screen.queryByRole('button', { name: /heading 1/i })).not.toBeInTheDocument()
   })
+
+  it('announces active formatting state only on toggle controls', () => {
+    render(<ArticleEditor value="<p>Isi awal.</p>" onChange={jest.fn()} />)
+
+    for (const label of ['Tebal', 'Miring', 'Heading 2', 'Heading 3', 'Daftar tanpa nomor', 'Daftar bernomor', 'Kutipan', 'Tambah tautan']) {
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false')
+    }
+
+    expect(screen.getByRole('button', { name: 'Hapus tautan' })).not.toHaveAttribute('aria-pressed')
+    expect(screen.getByRole('button', { name: 'Tambah gambar' })).not.toHaveAttribute('aria-pressed')
+  })
 })

@@ -16,7 +16,7 @@ export async function createUserAction(data: UserCreateInput) {
     revalidatePath('/users')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Pengguna belum dapat dibuat.', 'user.create') }
+    return { error: await safeActionError(error, 'Pengguna belum dapat dibuat.', 'user.create') }
   }
 }
 
@@ -30,7 +30,7 @@ export async function updateUserAction(data: UserUpdateInput) {
     revalidatePath('/users')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Pengguna belum dapat diperbarui.', 'user.update') }
+    return { error: await safeActionError(error, 'Pengguna belum dapat diperbarui.', 'user.update') }
   }
 }
 
@@ -43,6 +43,6 @@ export async function deleteUserAction(userId: string) {
     revalidatePath('/users')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Pengguna belum dapat dihapus.', 'user.delete') }
+    return { error: await safeActionError(error, 'Pengguna belum dapat dihapus.', 'user.delete') }
   }
 }

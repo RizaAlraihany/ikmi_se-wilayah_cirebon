@@ -1,6 +1,7 @@
 import { prisma } from '@/core/database/prisma'
 import { NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { requireCmsUpdate } from '@/features/cms/access'
+import { campaignPublicationSlug } from './domain'
 import { homepageBannerSchema, type HomepageBannerInput } from './schema'
 
 async function validateProgram(programId: string | null | undefined) {
@@ -22,7 +23,7 @@ function storageData(data: HomepageBannerInput) {
     headline: data.headline,
     supportingText: data.supportingText || null,
     desktopImage: data.desktopImage,
-    mobileImage: data.mobileImage,
+    mobileImage: data.mobileImage || null,
     ctaLabel: data.ctaLabel || null,
     ctaUrl: data.ctaUrl || null,
     status: data.status,
@@ -34,10 +35,17 @@ function storageData(data: HomepageBannerInput) {
 }
 
 async function validatePublication(data: HomepageBannerInput) {
-  if (data.phase !== 'AFTER' || !data.ctaUrl) return
-  const match = /^\/publikasi\/([^/?#]+)$/.exec(data.ctaUrl)
-  if (!match || !await prisma.post.findFirst({
-    where: { slug: match[1], status: 'PUBLISHED', deletedAt: null, publishedAt: { lte: new Date() } },
+  if (data.phase !== 'AFTER') return
+  const slug = campaignPublicationSlug(data.ctaUrl)
+  if (!slug) {
+    if (data.status === 'PUBLISHED' || data.status === 'SCHEDULED') {
+      throw new ValidationError('Banner berita acara yang ditayangkan wajib menautkan publikasi yang sudah terbit.')
+    }
+    if (data.ctaUrl) throw new ValidationError('Banner berita acara harus menautkan publikasi yang sudah terbit.')
+    return
+  }
+  if (!await prisma.post.findFirst({
+    where: { slug, status: 'PUBLISHED', deletedAt: null, publishedAt: { lte: new Date() } },
     select: { id: true },
   })) throw new ValidationError('Banner setelah kegiatan harus menautkan publikasi yang sudah terbit.')
 }

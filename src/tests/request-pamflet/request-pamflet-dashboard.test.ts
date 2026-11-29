@@ -1,43 +1,45 @@
 import { PamfletRequestStatus, WhatsappMessageStatus } from '@prisma/client'
 import { ForbiddenError, ValidationError } from '@/core/errors/custom-errors'
-import { requirePermission } from '@/core/authorization/guards'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import {
   assignPamfletRequest,
   getPamfletRequestNotificationDeliveries,
   getPamfletRequests,
+  retryPamfletRequestNotification,
   updatePamfletRequestStatus,
 } from '@/features/request-pamflet/admin-actions'
 import { prismaMock } from '../prisma-mock'
+import { notifyAdminKomdigiPamfletRequest } from '@/features/notification/whatsapp'
 
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }))
-jest.mock('@/core/authorization/guards', () => ({ requirePermission: jest.fn() }))
+jest.mock('@/core/authorization/guards', () => ({ requireSuperAdmin: jest.fn() }))
 jest.mock('@/features/notification/whatsapp', () => ({ notifyAdminKomdigiPamfletRequest: jest.fn() }))
 
-const requirePermissionMock = jest.mocked(requirePermission)
-const komdigiActor = {
-  id: 'admin-komdigi-1',
-  roleId: 'admin_komdigi',
+const requireSuperAdminMock = jest.mocked(requireSuperAdmin)
+const superAdminActor = {
+  id: 'super-admin-1',
+  roleId: 'super_admin',
   departmentId: null,
   positionId: null,
 }
 
 describe('Request Pamflet dashboard authorization and workflow', () => {
   beforeEach(() => {
-    requirePermissionMock.mockResolvedValue(komdigiActor)
+    requireSuperAdminMock.mockResolvedValue(superAdminActor)
     prismaMock.$transaction.mockImplementation((async (callback: unknown) => {
       if (typeof callback !== 'function') throw new Error('Expected interactive transaction')
       return callback(prismaMock)
     }) as never)
   })
 
-  it('denies Admin Organisasi even if a broad permission is accidentally granted', async () => {
-    requirePermissionMock.mockResolvedValueOnce({ ...komdigiActor, roleId: 'admin_organization' })
+  it('denies Admin Komdigi before reading request data', async () => {
+    requireSuperAdminMock.mockRejectedValueOnce(new ForbiddenError())
     await expect(getPamfletRequests()).rejects.toBeInstanceOf(ForbiddenError)
     expect(prismaMock.pamfletRequest.findMany).not.toHaveBeenCalled()
   })
 
   it('authorizes before object lookup on a status mutation', async () => {
-    requirePermissionMock.mockRejectedValueOnce(new ForbiddenError())
+    requireSuperAdminMock.mockRejectedValueOnce(new ForbiddenError())
     await expect(updatePamfletRequestStatus('request-1', PamfletRequestStatus.DITERIMA)).rejects.toBeInstanceOf(ForbiddenError)
     expect(prismaMock.pamfletRequest.findFirst).not.toHaveBeenCalled()
   })
@@ -65,13 +67,13 @@ describe('Request Pamflet dashboard authorization and workflow', () => {
     await updatePamfletRequestStatus('request-1', PamfletRequestStatus.DITERIMA)
     expect(prismaMock.pamfletRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 'request-1', deletedAt: null, status: PamfletRequestStatus.BARU },
-      data: { status: PamfletRequestStatus.DITERIMA, updatedBy: komdigiActor.id },
+      data: { status: PamfletRequestStatus.DITERIMA, updatedBy: superAdminActor.id },
     })
     expect(prismaMock.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         entity: 'PamfletRequest',
         entityId: 'request-1',
-        userId: komdigiActor.id,
+        userId: superAdminActor.id,
       }),
     }))
   })
@@ -90,7 +92,7 @@ describe('Request Pamflet dashboard authorization and workflow', () => {
     })
     expect(prismaMock.pamfletRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 'request-1', deletedAt: null, assigneeId: null },
-      data: { assigneeId: 'pic-1', updatedBy: komdigiActor.id },
+      data: { assigneeId: 'pic-1', updatedBy: superAdminActor.id },
     })
   })
 
@@ -112,6 +114,13 @@ describe('Request Pamflet dashboard authorization and workflow', () => {
     ])
     expect(prismaMock.whatsappMessageLog.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { idempotencyKey: { startsWith: 'req_pamflet_REQ-PAMFLET-2026-0041_' } },
-    }))
+  }))
+  })
+
+  it('rejects notification retries before reading requests or sending WhatsApp', async () => {
+    requireSuperAdminMock.mockRejectedValueOnce(new ForbiddenError())
+    await expect(retryPamfletRequestNotification('request-1')).rejects.toBeInstanceOf(ForbiddenError)
+    expect(prismaMock.pamfletRequest.findFirst).not.toHaveBeenCalled()
+    expect(notifyAdminKomdigiPamfletRequest).not.toHaveBeenCalled()
   })
 })

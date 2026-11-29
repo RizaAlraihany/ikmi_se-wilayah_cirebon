@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/run-structure-assignment-backfill.cjs",
-    "build": "next build",
+    "prebuild": "node scripts/ensure-master-data-stub.cjs && node scripts/run-structure-assignment-backfill.cjs",
+    "build": "node scripts/clean-next.cjs && next build",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate --schema prisma/schema.prisma",

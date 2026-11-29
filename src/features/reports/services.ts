@@ -1,5 +1,4 @@
-import { requirePermissionForUser } from '@/core/authorization/guards'
-import { LPJ_SUBMIT_PERMISSION, LPJ_VERIFY_BPH_PERMISSION } from '@/core/authorization/permission-ids'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { reportQueries } from './queries'
 import { reportSubmitSchema, ReportSubmitInput } from './schemas'
@@ -13,7 +12,7 @@ export const reportService = {
    * Submit LPJ untuk sebuah event (oleh User atau Admin).
    */
   async submitReport(input: ReportSubmitInput, userId: string) {
-    const actor = await requirePermissionForUser(userId, LPJ_SUBMIT_PERMISSION)
+    const actor = await requireSuperAdminForUser(userId)
     const validated = reportSubmitSchema.parse(input)
 
     const report = await prisma.report.create({
@@ -46,7 +45,7 @@ export const reportService = {
    * Verifikasi LPJ oleh Bendahara (single-step verification).
    */
   async verifyReport(id: string, userId: string, notes?: string) {
-    const actor = await requirePermissionForUser(userId, LPJ_VERIFY_BPH_PERMISSION)
+    const actor = await requireSuperAdminForUser(userId)
 
     const report = await reportQueries.getReportById(id)
     if (!report) throw new NotFoundError('LPJ tidak ditemukan')
@@ -84,7 +83,7 @@ export const reportService = {
    * Tolak LPJ oleh Bendahara.
    */
   async rejectReport(id: string, userId: string, notes?: string) {
-    const actor = await requirePermissionForUser(userId, LPJ_VERIFY_BPH_PERMISSION)
+    const actor = await requireSuperAdminForUser(userId)
 
     const report = await reportQueries.getReportById(id)
     if (!report) throw new NotFoundError('LPJ tidak ditemukan')

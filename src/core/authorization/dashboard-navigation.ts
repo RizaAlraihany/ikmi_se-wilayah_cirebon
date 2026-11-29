@@ -62,7 +62,6 @@ export const dashboardNavigationGroups: readonly DashboardNavigationGroup[] = [
     label: 'Organisasi',
     items: [
       { href: '/admin/agendas', label: 'Agenda', icon: 'calendar', permission: 'calendar.view', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
-      { href: '/admin/programs', label: 'Kegiatan', icon: 'calendar', permission: 'program.view', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
       { href: '/admin/organization/registrations', label: 'Anggota', icon: 'book', permission: 'registration.review', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
       { href: '/admin/organization/structure', label: 'Struktur Pengurus', icon: 'users', permission: 'structure.manage', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
       { href: '/admin/organization/about', label: 'CMS Tentang', icon: 'profile', permission: 'organization.view', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
@@ -87,8 +86,8 @@ export const dashboardNavigationGroups: readonly DashboardNavigationGroup[] = [
 ] as const
 
 const mobilePriorityHrefs: Record<DashboardRoleId, readonly string[]> = {
-  super_admin: ['/admin', '/admin/agendas', '/admin/programs', '/admin/organization/registrations', '/admin/cms/posts'],
-  admin_organization: ['/admin', '/admin/agendas', '/admin/programs', '/admin/organization/registrations', '/admin/organization/structure'],
+  super_admin: ['/admin', '/admin/agendas', '/admin/organization/registrations', '/admin/cms/posts'],
+  admin_organization: ['/admin', '/admin/agendas', '/admin/organization/registrations', '/admin/organization/structure'],
   admin_komdigi: ['/admin', '/admin/campaign', '/admin/cms/posts', '/admin/kirim-tulisan'],
 }
 

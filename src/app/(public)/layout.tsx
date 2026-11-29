@@ -1,16 +1,9 @@
-import { PublicNavbar } from './_components/public-navbar'
-import { PublicFooter } from './_components/public-footer'
+import { PublicLayout } from './_components/public-layout'
 
-export default async function PublicLayout({
+export default function PublicLayoutRoute({
   children,
 }: {
   children: React.ReactNode
 }) {
-  return (
-    <div className="public-shell flex min-h-screen w-full flex-col overflow-x-clip bg-background">
-      <PublicNavbar />
-      {children}
-      <PublicFooter />
-    </div>
-  )
+  return <PublicLayout>{children}</PublicLayout>
 }

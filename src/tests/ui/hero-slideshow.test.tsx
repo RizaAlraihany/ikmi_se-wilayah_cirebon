@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { HeroSlideshow } from '@/app/(public)/_components/hero-slideshow'
@@ -49,6 +49,64 @@ describe('HeroSlideshow', () => {
     expect(images[1]).toHaveClass('is-active')
   })
 
+  it('pauses auto-advance when reduced motion is enabled and resumes when it is disabled', () => {
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+    let prefersReducedMotion = false
+    let onMotionPreferenceChange: ((event: MediaQueryListEvent) => void) | undefined
+    const motionPreference = {
+      get matches() {
+        return prefersReducedMotion
+      },
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addEventListener: jest.fn((_type: string, listener: EventListenerOrEventListenerObject) => {
+        if (typeof listener === 'function') {
+          onMotionPreferenceChange = listener as (event: MediaQueryListEvent) => void
+        }
+      }),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    } as unknown as MediaQueryList
+    const matchMedia = jest.fn(() => motionPreference)
+    let unmount: () => void = () => {}
+
+    jest.useFakeTimers()
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMedia })
+
+    try {
+      const view = render(<HeroSlideshow slides={slides} {...heroProps} />)
+      unmount = view.unmount
+      const images = screen.getAllByRole('img')
+
+      act(() => jest.advanceTimersByTime(5000))
+      expect(images[1]).toHaveClass('is-active')
+
+      prefersReducedMotion = true
+      act(() => onMotionPreferenceChange?.({ matches: true } as MediaQueryListEvent))
+      act(() => jest.advanceTimersByTime(5000))
+      expect(images[1]).toHaveClass('is-active')
+
+      prefersReducedMotion = false
+      act(() => onMotionPreferenceChange?.({ matches: false } as MediaQueryListEvent))
+      act(() => jest.advanceTimersByTime(5000))
+      expect(images[0]).toHaveClass('is-active')
+
+      unmount()
+      unmount = () => undefined
+      expect(motionPreference.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    } finally {
+      unmount()
+      jest.useRealTimers()
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', originalMatchMedia)
+      } else {
+        Reflect.deleteProperty(window, 'matchMedia')
+      }
+    }
+  })
+
   it('omits slider controls when only one photo exists', () => {
     render(<HeroSlideshow slides={slides.slice(0, 1)} {...heroProps} />)
     expect(screen.queryByRole('button', { name: 'Foto berikutnya' })).not.toBeInTheDocument()
@@ -63,6 +121,16 @@ describe('HeroSlideshow', () => {
     expect(css).toContain('.home-hero-mobile-controls')
     expect(css).toContain('.home-hero-desktop-controls')
     expect(css).toContain('-webkit-line-clamp: initial !important')
+    expect(css).toContain('font-size: clamp(1.85rem, 4.8vw, 3rem) !important;')
+    expect(css).toMatch(/#view-beranda \.home-hero-badge--join \{\s*top: auto;\s*bottom: -0\.75rem;/)
+  })
+
+  it('keeps hero copy, actions, and quick links inside narrow mobile viewports', () => {
+    const css = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
+    const narrowHeroRules = css.slice(css.lastIndexOf('@media (max-width: 767px)'))
+
+    expect(narrowHeroRules).toMatch(/\.home-hero-description,\s*#view-beranda \.home-hero-actions\s*\{\s*width: 100%;/)
+    expect(narrowHeroRules).toMatch(/#view-beranda \.home-hero-badge--join\s*\{\s*right: 0\.5rem;/)
   })
 
   it('renders separated floating quick access badges and infinite marquee band', () => {

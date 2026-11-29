@@ -3,8 +3,13 @@ import { createDocumentArchiveSchema } from '@/features/document-archives/schema
 import { documentArchiveService, validateDocumentArchiveRelations } from '@/features/document-archives/services'
 import { NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { prismaMock } from '../prisma-mock'
+import { requireSuperAdmin, requireSuperAdminForUser } from '@/core/authorization/guards'
+import { createDocumentArchiveAction, deleteDocumentArchiveAction } from '@/features/document-archives/actions'
 
-const actor = { id: 'admin-organization-1', roleId: 'admin_organization', departmentId: null, positionId: null }
+jest.mock('@/core/authorization/guards', () => ({ requireSuperAdmin: jest.fn(), requireSuperAdminForUser: jest.fn() }))
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }))
+
+const actor = { id: 'super-admin-1', roleId: 'super_admin', departmentId: null, positionId: null }
 
 describe('document archive privacy rules', () => {
   it('defaults new archives to INTERNAL and rejects client file URLs', () => {
@@ -74,5 +79,38 @@ describe('document archive privacy rules', () => {
 
     await expect(documentArchiveService.authorizeDownload('missing-document', actor)).rejects.toBeInstanceOf(NotFoundError)
     expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects direct service reads and mutations before touching archive records', async () => {
+    jest.clearAllMocks()
+    jest.mocked(requireSuperAdminForUser).mockRejectedValue(new Error('Forbidden'))
+
+    await expect(documentArchiveService.createDocument({
+      title: 'Notulen', category: 'Notulen', archivedAt: new Date(), visibility: 'INTERNAL',
+    }, {
+      fileUrl: 'https://example.test/private.pdf', filePublicId: 'private/file', fileName: 'private.pdf',
+      fileMimeType: 'application/pdf', fileSize: 100,
+    }, { ...actor, roleId: 'admin_organization' })).rejects.toThrow('Forbidden')
+    await expect(documentArchiveService.updateDocument('document-1', {}, { ...actor, roleId: 'admin_organization' })).rejects.toThrow('Forbidden')
+    await expect(documentArchiveService.archiveDocument('document-1', { ...actor, roleId: 'admin_organization' })).rejects.toThrow('Forbidden')
+    await expect(documentArchiveService.authorizeDownload('document-1', { ...actor, roleId: 'admin_organization' })).rejects.toThrow('Forbidden')
+
+    expect(prismaMock.documentArchive.create).not.toHaveBeenCalled()
+    expect(prismaMock.documentArchive.findFirst).not.toHaveBeenCalled()
+    expect(prismaMock.documentArchive.update).not.toHaveBeenCalled()
+    expect(prismaMock.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('rejects direct dashboard actions before validation, upload, or archive service calls', async () => {
+    jest.mocked(requireSuperAdmin).mockRejectedValue(new Error('Forbidden'))
+    const createSpy = jest.spyOn(documentArchiveService, 'createDocument')
+    const archiveSpy = jest.spyOn(documentArchiveService, 'archiveDocument')
+
+    await createDocumentArchiveAction(new FormData())
+    await deleteDocumentArchiveAction('document-1')
+
+    expect(requireSuperAdmin).toHaveBeenCalledTimes(2)
+    expect(createSpy).not.toHaveBeenCalled()
+    expect(archiveSpy).not.toHaveBeenCalled()
   })
 })

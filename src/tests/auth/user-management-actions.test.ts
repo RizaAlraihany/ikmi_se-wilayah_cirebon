@@ -42,10 +42,10 @@ describe('user-management server-action boundary', () => {
       id: 'super-1', roleId: 'super_admin', departmentId: null, positionId: null,
     })
 
-    await expect(updateUserAction({ id: 'user-1', isActive: false })).resolves.toEqual({ success: true })
+    await expect(updateUserAction({ id: 'user-1', isActive: false, password: 'new-safe-password' })).resolves.toEqual({ success: true })
     await expect(deleteUserAction('user-2')).resolves.toEqual({ success: true })
 
-    expect(userService.updateUser).toHaveBeenCalledWith({ id: 'user-1', isActive: false }, 'super-1')
+    expect(userService.updateUser).toHaveBeenCalledWith({ id: 'user-1', isActive: false, password: 'new-safe-password' }, 'super-1')
     expect(userService.deleteUser).toHaveBeenCalledWith('user-2', 'super-1')
   })
 })

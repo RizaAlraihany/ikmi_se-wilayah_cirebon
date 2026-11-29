@@ -4,6 +4,7 @@ import { id } from 'date-fns/locale'
 import { env } from '@/core/config/env'
 import { prisma } from '@/core/database/prisma'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { waService } from '@/core/notifications/wa-service'
 import {
   claimBroadcast,
@@ -71,7 +72,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    logger.error(error, { job: 'cron.wa-content-plan' })
+    await logRequestError(error, { job: 'cron.wa-content-plan' })
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

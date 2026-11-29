@@ -2,7 +2,9 @@ import { prisma } from '@/core/database/prisma'
 import { waService } from '@/core/notifications/wa-service'
 import { announcementRepository } from './repository'
 import { CreateAnnouncementInput } from './schemas'
-import { requirePermissionForUser } from '@/core/authorization/guards'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
+import { logRequestError, requestIdLogContext } from '@/core/monitoring/request-error'
+import { logger } from '@/core/monitoring/logger'
 
 export const announcementService = {
   /**
@@ -10,7 +12,7 @@ export const announcementService = {
    * Jika publish=true, otomatis blast ke WA semua user aktif yang punya nomor WA.
    */
   async createAnnouncement(input: CreateAnnouncementInput, userId: string, publish = false) {
-    await requirePermissionForUser(userId, 'announcement.manage')
+    await requireSuperAdminForUser(userId)
 
     const announcement = await announcementRepository.create({
       title: input.title,
@@ -24,15 +26,15 @@ export const announcementService = {
         action: 'CREATE',
         entity: 'Announcement',
         entityId: announcement.id,
-        newData: JSON.stringify({ title: input.title }),
+        newData: JSON.stringify({ status: publish ? 'PUBLISHED' : 'DRAFT' }),
         userId,
       },
     })
 
     if (publish) {
       // Fire WA blast secara async — tidak blocking response
-      announcementService.blastWA(announcement.id, input.title, input.content, userId).catch((err) => {
-        console.error('[AnnouncementService] WA blast error:', err)
+      announcementService.blastWA(announcement.id, input.title, input.content, userId).catch(async (err) => {
+        await logRequestError(err, { workflow: 'announcement.whatsapp_blast' })
       })
     }
 
@@ -43,7 +45,7 @@ export const announcementService = {
    * Publish pengumuman yang sudah ada + trigger WA blast.
    */
   async publishAnnouncement(id: string, userId: string) {
-    await requirePermissionForUser(userId, 'announcement.manage')
+    await requireSuperAdminForUser(userId)
 
     const announcement = await announcementRepository.findById(id)
     if (!announcement) throw new Error('Pengumuman tidak ditemukan')
@@ -58,7 +60,7 @@ export const announcementService = {
   },
 
   async deleteAnnouncement(id: string, userId: string) {
-    await requirePermissionForUser(userId, 'announcement.manage')
+    await requireSuperAdminForUser(userId)
 
     const announcement = await announcementRepository.findById(id)
     if (!announcement) throw new Error('Pengumuman tidak ditemukan')
@@ -69,7 +71,7 @@ export const announcementService = {
         action: 'DELETE',
         entity: 'Announcement',
         entityId: id,
-        oldData: JSON.stringify({ title: announcement.title }),
+        oldData: JSON.stringify({ published: Boolean(announcement.publishedAt) }),
         userId,
       },
     })
@@ -82,6 +84,8 @@ export const announcementService = {
    * Sesuai aturan AGENTS.md: trigger WA blast hanya untuk pengumuman dari Sekretaris.
    */
   async blastWA(announcementId: string, title: string, content: string, userId: string) {
+    await requireSuperAdminForUser(userId)
+
     const activeUsers = await prisma.user.findMany({
       where: {
         isActive: true,
@@ -98,16 +102,23 @@ export const announcementService = {
       .map((u) => ({ to: u.whatsappNumber!, message }))
 
     if (messages.length === 0) {
-      console.log('[AnnouncementService] No users with WA number to blast')
+      logger.workflow('announcement.whatsapp_blast_skipped', {
+        announcementId,
+        recipientCount: 0,
+        ...await requestIdLogContext(),
+      })
       return
     }
 
     const results = await waService.sendBulk(messages)
     const successCount = results.filter((r) => r.success).length
 
-    console.log(
-      `[AnnouncementService] WA blast for announcement ${announcementId}: ${successCount}/${messages.length} sent`
-    )
+    logger.workflow('announcement.whatsapp_blast_finished', {
+      announcementId,
+      recipientCount: messages.length,
+      successCount,
+      ...await requestIdLogContext(),
+    })
 
     await announcementRepository.markWaBlasted(announcementId)
 

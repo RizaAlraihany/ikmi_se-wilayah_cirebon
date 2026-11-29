@@ -1,4 +1,6 @@
 import {
+  normalizeEmptyBloggerCaptionImages,
+  provideLegacyImageAltText,
   suppressLeadingDuplicateCoverImage,
   suppressLeadingDuplicateTitleH1,
 } from '@/app/(public)/_components/article-renderer'
@@ -38,5 +40,34 @@ describe('ArticleRenderer cover-image normalization', () => {
 
     expect(suppressLeadingDuplicateCoverImage(content, 'https://example.com/foto-cover.jpg'))
       .toBe(content)
+  })
+})
+
+describe('ArticleRenderer legacy image descriptions', () => {
+  it('adds an escaped fallback description to legacy images without alt text', () => {
+    expect(provideLegacyImageAltText('<img src="/legacy.jpg"><img src="/empty.jpg" alt="">', 'Tulisan & "Gagasan"'))
+      .toBe('<img src="/legacy.jpg" alt="Gambar dalam artikel: Tulisan &amp; &quot;Gagasan&quot;"><img src="/empty.jpg" alt="Gambar dalam artikel: Tulisan &amp; &quot;Gagasan&quot;">')
+  })
+
+  it('preserves descriptions authored by the current editor', () => {
+    expect(provideLegacyImageAltText('<img src="/current.jpg" alt="Suasana diskusi mahasiswa">', 'Judul artikel'))
+      .toBe('<img src="/current.jpg" alt="Suasana diskusi mahasiswa">')
+  })
+})
+
+describe('ArticleRenderer empty Blogger image captions', () => {
+  it('turns an empty-image Blogger table with a URL caption into a readable source link', () => {
+    const content = '<table class="tr-caption-container"><tbody><tr><td><a href="https://blogger.googleusercontent.com/photo/s280/image.jpg"></a></td></tr><tr><td class="tr-caption"><span>https://id.m.wikibooks.org/wiki/Berkas:Amor.jpg</span></td></tr></tbody></table>'
+
+    expect(normalizeEmptyBloggerCaptionImages(content))
+      .toBe('<figure class="article-figure"><figcaption class="article-figure-caption">Sumber gambar: <a href="https://id.m.wikibooks.org/wiki/Berkas:Amor.jpg" rel="nofollow noreferrer">Wikibooks</a></figcaption></figure>')
+  })
+
+  it('preserves non-empty Blogger images and does not link non-HTTP captions', () => {
+    const imageTable = '<table class="tr-caption-container"><tr><td><a href="https://example.com/photo"><img src="https://example.com/photo" alt="Foto diskusi"></a></td></tr><tr><td class="tr-caption">Sumber: komunitas</td></tr></table>'
+    const unsafeCaption = '<table class="tr-caption-container"><tr><td><a href="https://example.com/photo"></a></td></tr><tr><td class="tr-caption">javascript:alert(1)</td></tr></table>'
+
+    expect(normalizeEmptyBloggerCaptionImages(imageTable)).toBe(imageTable)
+    expect(normalizeEmptyBloggerCaptionImages(unsafeCaption)).toBe(unsafeCaption)
   })
 })

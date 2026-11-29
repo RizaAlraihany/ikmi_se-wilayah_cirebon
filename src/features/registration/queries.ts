@@ -2,6 +2,13 @@ import { prisma } from '@/core/database/prisma'
 import { requireRegistrationReviewAccess } from './access'
 
 export const registrationQueries = {
+  async getPublicReceipt(registrationNumber: string) {
+    return prisma.registration.findUnique({
+      where: { registrationNumber },
+      select: { registrationNumber: true },
+    })
+  },
+
   async getPaginatedRegistrations(page: number = 1, limit: number = 10, search?: string) {
     await requireRegistrationReviewAccess()
     page = Number.isSafeInteger(page) && page > 0 ? page : 1

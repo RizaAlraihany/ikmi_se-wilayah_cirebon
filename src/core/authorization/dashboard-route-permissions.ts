@@ -24,6 +24,7 @@ export type DashboardRoutePermission = {
 
 export const dashboardRoutePermissions: readonly DashboardRoutePermission[] = [
   { path: '/admin', permission: null },
+  { path: '/admin/notifications', permission: null },
   { path: '/admin/users/create', permission: 'user.create', roles: SUPER_ADMIN_ROLE_IDS },
   { path: '/admin/users', permission: 'user.view', roles: SUPER_ADMIN_ROLE_IDS },
   { path: '/admin/organization/registrations', permission: 'registration.review', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
@@ -43,8 +44,6 @@ export const dashboardRoutePermissions: readonly DashboardRoutePermission[] = [
   { path: '/admin/cms/categories', permission: 'cms.update', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
   { path: '/admin/cms/media', permission: 'cms.view', roles: KOMDIGI_DASHBOARD_ROLE_IDS },
   { path: '/admin/system/audit-logs', permission: 'audit.view', roles: SUPER_ADMIN_ROLE_IDS },
-  { path: '/admin/programs/new', permission: 'program.create', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
-  { path: '/admin/programs', permission: 'program.view', roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
   { path: '/dashboard', permission: null },
   { path: '/dashboard/profile', permission: null },
   { path: '/users/create', permission: 'user.create', roles: SUPER_ADMIN_ROLE_IDS },

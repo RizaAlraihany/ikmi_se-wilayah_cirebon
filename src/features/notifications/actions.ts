@@ -10,10 +10,12 @@ export async function markNotificationReadAction(id: string) {
   try {
     const actor = await requireAuth()
     await notificationService.markSingleRead(id, actor.id)
+    revalidatePath('/admin/notifications')
+    revalidatePath('/admin', 'layout')
     revalidatePath('/dashboard')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Notifikasi belum dapat ditandai.', 'notification.read') }
+    return { error: await safeActionError(error, 'Notifikasi belum dapat ditandai.', 'notification.read') }
   }
 }
 
@@ -21,10 +23,12 @@ export async function markAllNotificationsReadAction() {
   try {
     const actor = await requireAuth()
     await notificationService.markAllRead(actor.id)
+    revalidatePath('/admin/notifications')
+    revalidatePath('/admin', 'layout')
     revalidatePath('/dashboard')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Notifikasi belum dapat diperbarui.', 'notification.unread') }
+    return { error: await safeActionError(error, 'Notifikasi belum dapat diperbarui.', 'notification.unread') }
   }
 }
 
@@ -32,10 +36,12 @@ export async function markNotificationUnreadAction(id: string) {
   try {
     const actor = await requireAuth()
     await notificationService.markSingleUnread(id, actor.id)
+    revalidatePath('/admin/notifications')
+    revalidatePath('/admin', 'layout')
     revalidatePath('/dashboard')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Notifikasi belum dapat diperbarui.', 'notification.read_all') }
+    return { error: await safeActionError(error, 'Notifikasi belum dapat diperbarui.', 'notification.read_all') }
   }
 }
 
@@ -43,10 +49,12 @@ export async function deleteNotificationAction(id: string) {
   try {
     const actor = await requireAuth()
     await notificationService.deleteNotification(id, actor.id)
+    revalidatePath('/admin/notifications')
+    revalidatePath('/admin', 'layout')
     revalidatePath('/dashboard')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Notifikasi belum dapat dihapus.', 'notification.delete') }
+    return { error: await safeActionError(error, 'Notifikasi belum dapat dihapus.', 'notification.delete') }
   }
 }
 
@@ -65,9 +73,10 @@ export async function updateNotificationPreferencesAction(formData: FormData) {
     })
 
     await notificationService.updatePreferences(actor.id, parsed)
-    revalidatePath('/dashboard/admin/notifications')
+    revalidatePath('/admin/notifications')
+    revalidatePath('/admin', 'layout')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Notifikasi belum dapat dibuat.', 'notification.create') }
+    return { error: await safeActionError(error, 'Notifikasi belum dapat dibuat.', 'notification.create') }
   }
 }

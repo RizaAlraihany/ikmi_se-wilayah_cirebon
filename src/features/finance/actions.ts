@@ -1,6 +1,6 @@
 'use server'
 
-import { requirePermission } from '@/core/authorization/guards'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import { revalidatePath } from 'next/cache'
 import { safeActionError } from '@/core/errors/safe-action-error'
 import { financeService } from './services'
@@ -8,7 +8,7 @@ import { financeTransactionCreateSchema, FinanceTransactionCreateInput } from '.
 
 export async function createTransactionAction(input: FinanceTransactionCreateInput) {
   try {
-    const actor = await requirePermission('finance.create')
+    const actor = await requireSuperAdmin()
     const validated = financeTransactionCreateSchema.parse(input)
     await financeService.createTransaction(validated, actor.id)
 
@@ -16,18 +16,18 @@ export async function createTransactionAction(input: FinanceTransactionCreateInp
     revalidatePath('/dashboard/finance')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Transaksi belum dapat dibuat.', 'finance.create') }
+    return { error: await safeActionError(error, 'Transaksi belum dapat dibuat.', 'finance.create') }
   }
 }
 
 export async function deleteTransactionAction(id: string) {
   try {
-    const actor = await requirePermission('finance.create')
+    const actor = await requireSuperAdmin()
     await financeService.deleteTransaction(id, actor.id)
 
     revalidatePath('/admin/finance')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Transaksi belum dapat disetujui.', 'finance.approve') }
+    return { error: await safeActionError(error, 'Transaksi belum dapat dihapus.', 'finance.delete') }
   }
 }

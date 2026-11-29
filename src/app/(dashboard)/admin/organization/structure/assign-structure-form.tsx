@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { assignStructureAction } from '@/features/structure/actions'
 import { Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -25,6 +26,7 @@ export function AssignStructureForm({ periodId, departments, positions, people }
   const [personKey, setPersonKey] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [positionId, setPositionId] = useState('')
+  const [sortOrder, setSortOrder] = useState('0')
   const [error, setError] = useState('')
 
   // Filter positions by selected department
@@ -36,12 +38,13 @@ export function AssignStructureForm({ periodId, departments, positions, people }
     setError('')
 
     try {
-      const res = await assignStructureAction(periodId, { personType: 'MEMBER', personId: personKey, departmentId, positionId, sortOrder: 0 })
+      const res = await assignStructureAction(periodId, { personType: 'MEMBER', personId: personKey, departmentId, positionId, sortOrder: Number(sortOrder) })
       if (res.success) {
         setOpen(false)
         setPersonKey('')
         setDepartmentId('')
         setPositionId('')
+        setSortOrder('0')
         router.refresh()
       } else {
         setError(res.message || 'Penugasan tidak dapat disimpan.')
@@ -124,6 +127,24 @@ export function AssignStructureForm({ periodId, departments, positions, people }
                 <option value="none" disabled>Tidak ada jabatan di unit ini</option>
               )}
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="assignmentSortOrder">Urutan tampil</Label>
+            <Input
+              id="assignmentSortOrder"
+              type="number"
+              min={0}
+              max={999}
+              step={1}
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              required
+              aria-describedby="assignment-sort-order-hint"
+            />
+            <p id="assignment-sort-order-hint" className="text-xs leading-5 text-muted-foreground">
+              Angka lebih kecil tampil lebih dahulu dalam jabatan yang sama.
+            </p>
           </div>
 
           <div className="flex justify-end gap-2 pt-4 border-t border-border">

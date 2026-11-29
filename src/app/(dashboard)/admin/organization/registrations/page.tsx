@@ -12,7 +12,9 @@ export const metadata = {
   title: 'Data Pendaftaran - Admin',
 }
 
-export default function AdminRegistrationsPage() {
+export default async function AdminRegistrationsPage(props: { searchParams: Promise<{ view?: string }> }) {
+  const searchParams = await props.searchParams
+  const archived = searchParams.view === 'archived'
   return (
     <div className="space-y-6">
       <div className="border-y-2 border-primary bg-surface px-1 py-6 sm:px-5">
@@ -23,24 +25,29 @@ export default function AdminRegistrationsPage() {
         </div>
       </div>
 
+      <nav className="flex gap-2 border-b border-border" aria-label="Tampilan pendaftaran">
+        <Link href="/admin/organization/registrations" aria-current={!archived ? 'page' : undefined} className={`border-b-2 px-3 py-2 text-sm font-semibold ${!archived ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-primary'}`}>Aktif</Link>
+        <Link href="/admin/organization/registrations?view=archived" aria-current={archived ? 'page' : undefined} className={`border-b-2 px-3 py-2 text-sm font-semibold ${archived ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-primary'}`}>Arsip</Link>
+      </nav>
+
       <div className="overflow-hidden border border-border bg-surface">
-        <RegistrationTable />
+        <RegistrationTable archived={archived} />
       </div>
     </div>
   )
 }
 
-async function RegistrationTable() {
+async function RegistrationTable({ archived }: { archived: boolean }) {
   await requireRegistrationReviewAccess()
 
   const registrations = await prisma.registration.findMany({
-    where: { deletedAt: null }, orderBy: { createdAt: 'desc' },
+    where: { deletedAt: archived ? { not: null } : null }, orderBy: { createdAt: 'desc' },
   })
 
   if (registrations.length === 0) {
     return (
       <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-        Belum ada pendaftaran.
+          {archived ? 'Belum ada pendaftaran yang diarsipkan.' : 'Belum ada pendaftaran.'}
       </div>
     )
   }
@@ -54,7 +61,7 @@ async function RegistrationTable() {
               <div className="min-w-0"><h2 className="truncate font-semibold text-primary">{reg.fullName}</h2><p className="mt-1 text-xs text-muted-foreground">{reg.registrationNumber || '-'} · {reg.campus}</p></div>
               <Badge tone={statusColorMap[reg.status]}>{statusLabelMap[reg.status]}</Badge>
             </div>
-            <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground"><span>{format(reg.createdAt, 'dd MMM yyyy', { locale: localeId })}</span><Link href={`/admin/organization/registrations/${reg.id}`}><Button variant="outline" size="sm">Detail</Button></Link></div>
+            <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground"><span>{format(reg.createdAt, 'dd MMM yyyy', { locale: localeId })}</span><Link href={`/admin/organization/registrations/${reg.id}${archived ? '?view=archived' : ''}`}><Button variant="outline" size="sm">Detail</Button></Link></div>
           </article>
         ))}
       </div>
@@ -89,7 +96,7 @@ async function RegistrationTable() {
                 </Badge>
               </td>
               <td className="px-6 py-4 text-right">
-                <Link href={`/admin/organization/registrations/${reg.id}`}>
+                <Link href={`/admin/organization/registrations/${reg.id}${archived ? '?view=archived' : ''}`}>
                   <Button variant="outline" size="sm" className="h-8 gap-1.5">
                     <Eye className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Detail</span>

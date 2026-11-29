@@ -1,12 +1,12 @@
 import { prisma } from '@/core/database/prisma'
-import { requirePermissionForUser } from '@/core/authorization/guards'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { NotFoundError } from '@/core/errors/custom-errors'
 import { financeRepository } from './repository'
 import { financeTransactionCreateSchema, type FinanceTransactionCreateInput } from './schemas'
 
 export const financeService = {
   async createTransaction(input: FinanceTransactionCreateInput, userId: string) {
-    await requirePermissionForUser(userId, 'finance.create')
+    await requireSuperAdminForUser(userId)
     const validated = financeTransactionCreateSchema.parse(input)
     const transaction = await financeRepository.create({
       ...validated,
@@ -29,7 +29,7 @@ export const financeService = {
   },
 
   async deleteTransaction(id: string, userId: string) {
-    await requirePermissionForUser(userId, 'finance.create')
+    await requireSuperAdminForUser(userId)
     const transaction = await financeRepository.findById(id)
     if (!transaction) throw new NotFoundError('Transaksi tidak ditemukan.')
 

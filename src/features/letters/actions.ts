@@ -2,7 +2,7 @@
 
 import { letterService } from './services'
 import { createLetterSchema } from './schemas'
-import { requirePermission } from '@/core/authorization/guards'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import { revalidatePath } from 'next/cache'
 import { rateLimit } from '@/core/security/rate-limiter'
 import { validateDocumentSignature } from '@/core/storage/file-validator'
@@ -14,7 +14,7 @@ const letterMetadataSchema = createLetterSchema.omit({ fileUrl: true, filePublic
 export async function createLetterAction(formData: FormData) {
   let uploaded: { publicId: string; secureUrl: string } | null = null
   try {
-    const sessionUser = await requirePermission('letter.create')
+    const sessionUser = await requireSuperAdmin()
     await rateLimit(`letter:upload:${sessionUser.id}`, 30, 3600)
 
     const parsed = letterMetadataSchema.parse({
@@ -39,18 +39,18 @@ export async function createLetterAction(formData: FormData) {
     return { success: true }
   } catch (error) {
     if (uploaded) await storageService.deleteFile(uploaded.publicId, 'raw', 'authenticated').catch(() => undefined)
-    return { error: safeActionError(error, 'Surat belum dapat dibuat.', 'letter.create') }
+    return { error: await safeActionError(error, 'Surat belum dapat dibuat.', 'letter.create') }
   }
 }
 
 export async function deleteLetterAction(id: string) {
   try {
-    const sessionUser = await requirePermission('letter.delete')
+    const sessionUser = await requireSuperAdmin()
 
     await letterService.deleteLetter(id, sessionUser)
     revalidatePath('/admin/letters')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Surat belum dapat dihapus.', 'letter.delete') }
+    return { error: await safeActionError(error, 'Surat belum dapat dihapus.', 'letter.delete') }
   }
 }

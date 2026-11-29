@@ -20,7 +20,7 @@ export async function uploadMediaAction(formData: FormData) {
     revalidatePath('/admin/cms/media')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Media belum dapat diunggah.', 'media.upload') }
+    return { error: await safeActionError(error, 'Media belum dapat diunggah.', 'media.upload') }
   }
 }
 
@@ -33,6 +33,6 @@ export async function deleteMediaAction(id: string) {
     revalidatePath('/admin/cms/media')
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Media belum dapat diarsipkan.', 'media.archive') }
+    return { error: await safeActionError(error, 'Media belum dapat diarsipkan.', 'media.archive') }
   }
 }

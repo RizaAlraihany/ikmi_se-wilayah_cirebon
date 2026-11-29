@@ -1,5 +1,11 @@
-import { generateMetadata } from '@/app/(public)/publikasi/[...segments]/page'
+import PublicationDetailRoute, { generateMetadata } from '@/app/(publication)/publikasi/[...segments]/page'
 import { postQueries } from '@/features/blog/queries'
+import { notFound } from 'next/navigation'
+
+jest.mock('next/navigation', () => ({
+  ...jest.requireActual('next/navigation'),
+  notFound: jest.fn(() => { throw new Error('NEXT_NOT_FOUND') }),
+}))
 
 jest.mock('@/features/blog/queries', () => ({
   postQueries: {
@@ -9,8 +15,13 @@ jest.mock('@/features/blog/queries', () => ({
 }))
 
 const publishedPostMock = jest.mocked(postQueries.getPublishedPostBySlug)
+const notFoundMock = jest.mocked(notFound)
 
 describe('Publication public metadata', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
   it('uses SEO fields, a dedicated OG image, canonical URL, and article metadata', async () => {
     publishedPostMock.mockResolvedValueOnce({
       id: 'post-14',
@@ -37,5 +48,23 @@ describe('Publication public metadata', () => {
       openGraph: expect.objectContaining({ type: 'article', images: ['https://example.test/og.webp'] }),
       twitter: expect.objectContaining({ card: 'summary_large_image', images: ['https://example.test/og.webp'] }),
     }))
+  })
+
+  it('raises a real not-found response before streaming metadata for an unknown slug', async () => {
+    publishedPostMock.mockResolvedValueOnce(null)
+
+    await expect(generateMetadata({
+      params: Promise.resolve({ segments: ['slug-tidak-dikenal'] }),
+    })).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(notFoundMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a draft or unpublished article before starting the detail response', async () => {
+    publishedPostMock.mockResolvedValueOnce(null)
+
+    await expect(PublicationDetailRoute({
+      params: Promise.resolve({ segments: ['artikel-draf'] }),
+    })).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(notFoundMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -2,22 +2,17 @@
 
 import { PamfletRequestStatus, Prisma } from '@prisma/client'
 import { revalidatePath } from 'next/cache'
-import { isKomdigiAdminRole, isSuperAdminRole } from '@/core/auth/roles'
-import { requirePermission } from '@/core/authorization/guards'
+import { requireSuperAdmin } from '@/core/authorization/guards'
 import { prisma } from '@/core/database/prisma'
-import { ForbiddenError, NotFoundError, ValidationError } from '@/core/errors/custom-errors'
+import { NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { notifyAdminKomdigiPamfletRequest } from '@/features/notification/whatsapp'
 import {
   assertPamfletStatusTransition,
   validatePamfletStatusNotes,
 } from './domain'
 
-async function requirePamfletWorkspaceAccess(permission: 'content_plan.view' | 'content_plan.manage') {
-  const user = await requirePermission(permission)
-  if (!isKomdigiAdminRole(user.roleId) && !isSuperAdminRole(user.roleId)) {
-    throw new ForbiddenError('Request Pamflet hanya dapat diakses oleh Admin Komdigi.')
-  }
-  return user
+async function requirePamfletWorkspaceAccess() {
+  return requireSuperAdmin()
 }
 
 function assertEntityId(id: string) {
@@ -43,7 +38,7 @@ function maskedRecipient(recipient: string) {
 }
 
 export async function getPamfletRequests(search?: string, status?: PamfletRequestStatus) {
-  await requirePamfletWorkspaceAccess('content_plan.view')
+  await requirePamfletWorkspaceAccess()
   const where: Prisma.PamfletRequestWhereInput = { deletedAt: null }
   if (search?.trim()) {
     const query = search.trim().slice(0, 120)
@@ -78,7 +73,7 @@ export async function getPamfletRequests(search?: string, status?: PamfletReques
 }
 
 export async function getPamfletRequestById(rawId: string) {
-  await requirePamfletWorkspaceAccess('content_plan.view')
+  await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   return prisma.pamfletRequest.findFirst({
     where: { id, deletedAt: null },
@@ -120,7 +115,7 @@ export async function getPamfletRequestById(rawId: string) {
 }
 
 export async function getPamfletRequestHistory(rawId: string) {
-  await requirePamfletWorkspaceAccess('content_plan.view')
+  await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   return prisma.auditLog.findMany({
     where: { entity: 'PamfletRequest', entityId: id, deletedAt: null },
@@ -136,7 +131,7 @@ export async function getPamfletRequestHistory(rawId: string) {
 }
 
 export async function getPamfletRequestNotificationDeliveries(rawId: string) {
-  await requirePamfletWorkspaceAccess('content_plan.view')
+  await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   const request = await prisma.pamfletRequest.findFirst({
     where: { id, deletedAt: null },
@@ -166,7 +161,7 @@ export async function getPamfletRequestNotificationDeliveries(rawId: string) {
 }
 
 export async function getPamfletRequestAssignees() {
-  await requirePamfletWorkspaceAccess('content_plan.manage')
+  await requirePamfletWorkspaceAccess()
   return prisma.user.findMany({
     where: { roleId: 'admin_komdigi', isActive: true, deletedAt: null },
     orderBy: { name: 'asc' },
@@ -179,7 +174,7 @@ export async function updatePamfletRequestStatus(
   status: PamfletRequestStatus,
   notes?: string,
 ) {
-  const user = await requirePamfletWorkspaceAccess('content_plan.manage')
+  const user = await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   assertPamfletStatus(status)
   const normalizedNotes = validatePamfletStatusNotes(status, notes)
@@ -224,7 +219,7 @@ export async function updatePamfletRequestStatus(
 }
 
 export async function assignPamfletRequest(rawId: string, rawAssigneeId: string | null) {
-  const user = await requirePamfletWorkspaceAccess('content_plan.manage')
+  const user = await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   const assigneeId = rawAssigneeId?.trim() || null
   if (assigneeId && assigneeId.length > 150) throw new ValidationError('PIC tidak valid.')
@@ -274,7 +269,7 @@ export async function assignPamfletRequest(rawId: string, rawAssigneeId: string 
 }
 
 export async function retryPamfletRequestNotification(rawId: string) {
-  const user = await requirePamfletWorkspaceAccess('content_plan.manage')
+  const user = await requirePamfletWorkspaceAccess()
   const id = assertEntityId(rawId)
   const request = await prisma.pamfletRequest.findFirst({
     where: { id, deletedAt: null },

@@ -1,10 +1,10 @@
-import { requirePermissionForUser } from '@/core/authorization/guards'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 import { generateLpjTokenSchema, type GenerateLpjTokenInput } from './schemas'
 import { lpjTokenRepository } from './repository'
 
 export const lpjTokenService = {
   async generateToken(input: GenerateLpjTokenInput, userId: string) {
-    await requirePermissionForUser(userId, 'lpj_token.manage')
+    await requireSuperAdminForUser(userId)
     const validated = generateLpjTokenSchema.parse(input)
     return lpjTokenRepository.generate({
       activityName: validated.activityName,

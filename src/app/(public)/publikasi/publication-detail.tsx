@@ -16,6 +16,7 @@ import { siteUrl } from '@/core/seo/site'
 import { breadcrumbStructuredData, serializeStructuredData } from '@/core/seo/structured-data'
 import { postQueries } from '@/features/blog/queries'
 import { publicationPath } from '@/features/blog/publication-routes'
+import { getPublicationExcerpt } from '@/features/blog/publication-excerpt'
 import { publicPlainText } from '@/features/public/public-text'
 import { ArticleActionButtons } from './article-share-button'
 
@@ -52,7 +53,7 @@ export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost;
   const displayAuthor = post.authorName || post.author.name
   const authorPosition = post.author.position?.name ?? 'Kontributor IKMI'
   const canonicalPath = publicationPath(post.slug)
-  const excerpt = publicPlainText(post.excerpt)
+  const excerpt = getPublicationExcerpt(post.excerpt, post.content, post.title)
   const articleJsonLd = serializeStructuredData({
     '@context': 'https://schema.org',
     '@graph': [
@@ -60,7 +61,7 @@ export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost;
         '@type': 'Article',
         mainEntityOfPage: `${siteUrl}${canonicalPath}`,
         headline: post.title,
-        description: publicPlainText(post.seoDescription || post.excerpt || post.content).slice(0, 160),
+        description: publicPlainText(post.seoDescription || excerpt || post.content).slice(0, 160),
         datePublished: post.publishedAt?.toISOString(),
         dateModified: post.updatedAt.toISOString(),
         image: post.ogImageUrl || post.thumbnailUrl ? [post.ogImageUrl || post.thumbnailUrl] : undefined,

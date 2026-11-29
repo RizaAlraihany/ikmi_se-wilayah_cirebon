@@ -4,13 +4,13 @@ import { revalidatePath } from 'next/cache'
 import { ZodError } from 'zod'
 import { requirePermission } from '@/core/authorization/guards'
 import { AppError } from '@/core/errors/custom-errors'
-import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 import { programService } from './services'
 
-function errorMessage(error: unknown, fallback: string) {
+async function errorMessage(error: unknown, fallback: string) {
   if (error instanceof ZodError) return error.issues[0]?.message ?? fallback
   if (error instanceof AppError && error.statusCode < 500) return error.message
-  logger.error('Program action failed', { error })
+  await logRequestError(error, { workflow: 'program.action' })
   return fallback
 }
 
@@ -28,7 +28,7 @@ export async function createProgramAction(data: unknown) {
     revalidateProgramViews(program.id)
     return { success: true, data: program }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal membuat program.') }
+    return { success: false, error: await errorMessage(error, 'Gagal membuat program.') }
   }
 }
 
@@ -39,7 +39,7 @@ export async function updateProgramAction(id: string, data: unknown) {
     revalidateProgramViews(id)
     return { success: true, data: program }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal memperbarui program.') }
+    return { success: false, error: await errorMessage(error, 'Gagal memperbarui program.') }
   }
 }
 
@@ -50,7 +50,7 @@ export async function updateProgramStatusOverrideAction(id: string, data: unknow
     revalidateProgramViews(id)
     return { success: true, data: program }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal mengubah status program.') }
+    return { success: false, error: await errorMessage(error, 'Gagal mengubah status program.') }
   }
 }
 
@@ -61,7 +61,7 @@ export async function archiveProgramAction(id: string) {
     revalidateProgramViews(id)
     return { success: true }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal mengarsipkan program.') }
+    return { success: false, error: await errorMessage(error, 'Gagal mengarsipkan program.') }
   }
 }
 
@@ -72,6 +72,6 @@ export async function linkProgramRelationshipAction(sourceProgramId: string, dat
     revalidatePath(`/admin/programs/${sourceProgramId}`)
     return { success: true }
   } catch (error) {
-    return { success: false, error: errorMessage(error, 'Gagal menghubungkan program.') }
+    return { success: false, error: await errorMessage(error, 'Gagal menghubungkan program.') }
   }
 }

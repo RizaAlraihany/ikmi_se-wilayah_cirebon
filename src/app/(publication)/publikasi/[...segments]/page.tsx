@@ -1,15 +1,17 @@
+import { Suspense } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
 
+import { PublicationDetail } from '@/app/(public)/publikasi/publication-detail'
+import PublicationLoading from '@/app/(public)/publikasi/loading'
 import { siteUrl } from '@/core/seo/site'
 import { postQueries } from '@/features/blog/queries'
 import { publicationPath } from '@/features/blog/publication-routes'
 import { publicPlainText } from '@/features/public/public-text'
 
-import { PublicationDetail } from '../publication-detail'
-
 export const dynamic = 'force-dynamic'
 
 type PublicationParams = { segments: string[] }
+type PublishedPost = NonNullable<Awaited<ReturnType<typeof postQueries.getPublishedPostBySlug>>>
 
 function publicationSlug(segments: string[]) {
   if (segments.length === 1) return segments[0]
@@ -17,13 +19,21 @@ function publicationSlug(segments: string[]) {
   return null
 }
 
+async function PublishedArticleContent({ post }: { post: PublishedPost }) {
+  const relatedPosts = (await postQueries.getPublishedPosts(6))
+    .filter((item) => item.id !== post.id)
+    .slice(0, 3)
+
+  return <PublicationDetail post={post} relatedPosts={relatedPosts} />
+}
+
 export async function generateMetadata({ params }: { params: Promise<PublicationParams> }) {
   const { segments } = await params
   const slug = publicationSlug(segments)
-  if (!slug) return { title: 'Publikasi Tidak Ditemukan', robots: { index: false, follow: false } }
+  if (!slug) notFound()
 
   const post = await postQueries.getPublishedPostBySlug(slug)
-  if (!post) return { title: 'Publikasi Tidak Ditemukan', robots: { index: false, follow: false } }
+  if (!post) notFound()
 
   const canonicalPath = publicationPath(post.slug)
   const description = publicPlainText(post.seoDescription || post.excerpt || post.content).slice(0, 160)
@@ -53,8 +63,8 @@ export async function generateMetadata({ params }: { params: Promise<Publication
 }
 
 /**
- * Next App Router cannot register sibling dynamic segments named `[slug]` and
- * `[category]`. One segment is canonical; two segments retain legacy links.
+ * Keep this route outside the public loading boundary so an unpublished slug
+ * can produce an actual HTTP 404 before the response starts streaming.
  */
 export default async function PublicationDetailRoute({ params }: { params: Promise<PublicationParams> }) {
   const { segments } = await params
@@ -66,9 +76,9 @@ export default async function PublicationDetailRoute({ params }: { params: Promi
 
   if (segments.length === 2) return permanentRedirect(publicationPath(post.slug))
 
-  const relatedPosts = (await postQueries.getPublishedPosts(6))
-    .filter((item) => item.id !== post.id)
-    .slice(0, 3)
-
-  return <PublicationDetail post={post} relatedPosts={relatedPosts} />
+  return (
+    <Suspense fallback={<PublicationLoading />}>
+      <PublishedArticleContent post={post} />
+    </Suspense>
+  )
 }

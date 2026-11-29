@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 
-export function LoginForm() {
+export function LoginForm({ callbackUrl = '/admin' }: { callbackUrl?: string }) {
   const [globalError, setGlobalError] = useState<string>('')
 
   const {
@@ -22,7 +22,13 @@ export function LoginForm() {
 
   const onSubmit = async (data: LoginInput) => {
     setGlobalError('')
-    const result = await loginAction(data)
+    let result: Awaited<ReturnType<typeof loginAction>>
+    try {
+      result = await loginAction(data, callbackUrl)
+    } catch {
+      setGlobalError('Login belum dapat diproses karena koneksi terputus. Periksa koneksi Anda lalu coba kembali.')
+      return
+    }
 
     if (result?.error) {
       setGlobalError(result.error)

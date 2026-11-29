@@ -60,8 +60,7 @@ export function CreateContentPlanDialog({ request, assignees }: CreateContentPla
       setOpen(false)
       router.push(`/admin/cms/content-plan${result.month ? `?month=${result.month}` : ''}`)
       router.refresh()
-    } catch (actionError) {
-      console.error('Request Pamflet conversion failed.', actionError)
+    } catch {
       setError('Content Plan belum dapat dibuat. Coba lagi.')
     } finally {
       setIsSubmitting(false)

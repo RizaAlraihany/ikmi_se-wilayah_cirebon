@@ -1,6 +1,7 @@
 'use server'
 
 import { requireAnyPermission, requirePermission } from '@/core/authorization/guards'
+import { requireCmsUpdate } from '@/features/cms/access'
 import { blogService } from './services'
 import { bloggerImportService, type BloggerImportSelectionInput } from './blogger-import'
 import { postCreateSchema, postUpdateSchema, type PostCreateInput, type PostUpdateInput } from './schemas'
@@ -40,7 +41,7 @@ export async function createPostAction(data: PostCreateInput) {
     revalidateCmsPaths(post.slug)
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat dibuat.', 'post.create') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat dibuat.', 'post.create') }
   }
 }
 
@@ -55,7 +56,7 @@ export async function updatePostAction(data: PostUpdateInput) {
     revalidateCmsPaths(post.slug)
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat diperbarui.', 'post.update') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat diperbarui.', 'post.update') }
   }
 }
 
@@ -65,6 +66,7 @@ export async function uploadBlogCoverAction(formData: FormData, mode: 'create' |
     // an edit needs update permission, while a new draft needs create access.
     const permission = mode === 'update' ? 'post.update' : 'post.create'
     const user = await requirePermission(permission)
+    await requireCmsUpdate(user.id)
     await rateLimit(`cms:post:cover:${user.id}`, 30, 3600)
 
     const file = formData.get('file')
@@ -84,7 +86,7 @@ export async function uploadBlogCoverAction(formData: FormData, mode: 'create' |
     if (cloudinaryStatus === 401) {
       return { error: 'Layanan upload gambar belum terhubung. Periksa konfigurasi Cloudinary di Vercel.' }
     }
-    return { error: safeActionError(error, 'Cover belum dapat diunggah.', 'post.cover_upload') }
+    return { error: await safeActionError(error, 'Cover belum dapat diunggah.', 'post.cover_upload') }
   }
 }
 
@@ -97,7 +99,7 @@ export async function submitPostForReviewAction(id: string) {
     revalidateCmsPaths()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat diajukan.', 'post.submit') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat diajukan.', 'post.submit') }
   }
 }
 
@@ -110,13 +112,14 @@ export async function approvePostAction(id: string) {
     revalidateCmsPaths()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat disetujui.', 'post.approve') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat disetujui.', 'post.approve') }
   }
 }
 
 export async function uploadPostInlineImageAction(formData: FormData, mode: 'create' | 'update' = 'create') {
   try {
     const user = await requirePermission(mode === 'update' ? 'post.update' : 'post.create')
+    await requireCmsUpdate(user.id)
     await rateLimit(`cms:post:inline-image:${user.id}`, 60, 3600)
 
     const file = formData.get('file')
@@ -130,7 +133,7 @@ export async function uploadPostInlineImageAction(formData: FormData, mode: 'cre
     const uploaded = await storageService.uploadImage(file, cloudinaryFolders.blog)
     return { success: true, url: uploaded.secureUrl, publicId: uploaded.publicId }
   } catch (error) {
-    return { error: safeActionError(error, 'Gambar artikel belum dapat diunggah.', 'post.inline_image_upload') }
+    return { error: await safeActionError(error, 'Gambar artikel belum dapat diunggah.', 'post.inline_image_upload') }
   }
 }
 
@@ -142,7 +145,7 @@ export async function requestPostRevisionAction(id: string, notes: string) {
     revalidateCmsPaths()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error, 'Revisi belum dapat diminta.', 'post.request_revision') }
+    return { success: false as const, error: await safeActionError(error, 'Revisi belum dapat diminta.', 'post.request_revision') }
   }
 }
 
@@ -154,7 +157,7 @@ export async function schedulePostAction(id: string, localDatetime: string) {
     revalidateCmsPaths()
     return { success: true as const }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error, 'Publikasi belum dapat dijadwalkan.', 'post.schedule') }
+    return { success: false as const, error: await safeActionError(error, 'Publikasi belum dapat dijadwalkan.', 'post.schedule') }
   }
 }
 
@@ -167,7 +170,7 @@ export async function publishPostAction(id: string) {
     revalidateCmsPaths()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat diterbitkan.', 'post.publish') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat diterbitkan.', 'post.publish') }
   }
 }
 
@@ -180,7 +183,7 @@ export async function archivePostAction(id: string) {
     revalidateCmsPaths()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat diarsipkan.', 'post.archive') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat diarsipkan.', 'post.archive') }
   }
 }
 
@@ -193,7 +196,7 @@ export async function deletePostAction(id: string) {
     revalidateCmsPaths()
     return { success: true }
   } catch (error) {
-    return { error: safeActionError(error, 'Publikasi belum dapat dihapus.', 'post.delete') }
+    return { error: await safeActionError(error, 'Publikasi belum dapat dihapus.', 'post.delete') }
   }
 }
 
@@ -205,7 +208,7 @@ export async function getBloggerImportPreviewAction() {
     const posts = await bloggerImportService.getPreview(user)
     return { success: true as const, posts }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error, 'Preview Blogger belum dapat dimuat.', 'post.publish') }
+    return { success: false as const, error: await safeActionError(error, 'Preview Blogger belum dapat dimuat.', 'post.publish') }
   }
 }
 
@@ -218,7 +221,7 @@ export async function importBloggerPostsAction(input: BloggerImportSelectionInpu
     revalidateCmsPaths()
     return { success: true as const, ...result }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error, 'Postingan Blogger belum dapat diimpor.', 'post.publish') }
+    return { success: false as const, error: await safeActionError(error, 'Postingan Blogger belum dapat diimpor.', 'post.publish') }
   }
 }
 
@@ -231,6 +234,6 @@ export async function migrateBloggerImagesAction() {
     revalidateCmsPaths()
     return { success: true as const, ...result }
   } catch (error) {
-    return { success: false as const, error: safeActionError(error, 'Gambar Blogger belum dapat dipindahkan.', 'post.publish') }
+    return { success: false as const, error: await safeActionError(error, 'Gambar Blogger belum dapat dipindahkan.', 'post.publish') }
   }
 }

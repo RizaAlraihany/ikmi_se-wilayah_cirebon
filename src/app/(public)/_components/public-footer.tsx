@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import { IKMI_LOGO_URL } from '@/core/brand/assets'
 import { webConfigQueries } from '@/features/web-config/queries'
+import { emptyPublicContactInfo } from '@/features/web-config/contact-contract'
+import { withPublicReadFallback } from '@/features/public/public-read-fallback'
 
 const explorationLinks = [
   { label: 'Tentang IKMI', href: '/tentang' },
@@ -38,7 +40,12 @@ function asWhatsAppUrl(value: string | null) {
 }
 
 export async function PublicFooter() {
-  const contact = await webConfigQueries.getPublicContactInfo()
+  const contactResult = await withPublicReadFallback(
+    'public-footer.contact',
+    () => webConfigQueries.getPublicContactInfo(),
+    emptyPublicContactInfo,
+  )
+  const contact = contactResult.data
   const whatsappUrl = asWhatsAppUrl(contact.whatsapp)
   const addressMapUrl = contact.address
     ? `https://maps.google.com/maps?q=${encodeURIComponent(contact.address)}&t=&z=15&ie=UTF8&iwloc=&output=embed`
@@ -95,6 +102,11 @@ export async function PublicFooter() {
 
           <div className="public-footer-contact">
             <p className="public-footer-heading">Hubungi Kami</p>
+            {contactResult.unavailable ? (
+              <p className="public-footer-data-warning" role="status">
+                Informasi kontak sementara tidak dapat dimuat. Silakan muat ulang halaman.
+              </p>
+            ) : null}
             <div className="public-footer-contact-list">
               <div className="public-footer-contact-item">
                 <span className="public-footer-contact-type">Email</span>

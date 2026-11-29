@@ -59,6 +59,67 @@ function isSameImageReference(first: string, second: string) {
 }
 
 /**
+ * Older Blogger imports predate the editor's required alt-text contract.
+ * Give those legacy images a useful article-scoped description at render time;
+ * preserve every non-empty description authored in the current editor.
+ */
+export function provideLegacyImageAltText(content: string, title: string) {
+  const description = `Gambar dalam artikel: ${title.trim() || 'publikasi IKMI'}`
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+  return content.replace(/<img\b[^>]*>/gi, (imageTag) => {
+    const altAttribute = imageTag.match(/(\s)alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/i)
+    const existingAlt = altAttribute?.[2] ?? altAttribute?.[3] ?? altAttribute?.[4] ?? ''
+    if (existingAlt.trim()) return imageTag
+
+    if (altAttribute) {
+      return imageTag.replace(altAttribute[0], `${altAttribute[1]}alt="${description}"`)
+    }
+
+    return imageTag.replace(/\s*\/?>$/, (closing) => ` alt="${description}"${closing}`)
+  })
+}
+
+/**
+ * Some old Blogger entries retain an empty image link beside a caption that
+ * is only a raw source URL. Keep the citation readable without inventing an
+ * inline image or exposing an empty link to keyboard and screen-reader users.
+ */
+export function normalizeEmptyBloggerCaptionImages(content: string) {
+  return content.replace(/<table\b[^>]*>[\s\S]*?<\/table\s*>/gi, (table) => {
+    const openingTag = table.match(/^<table\b([^>]*)>/i)?.[1] ?? ''
+    if (!/(?:^|\s)class\s*=\s*(["'])[^"']*\btr-caption-container\b[^"']*\1/i.test(openingTag)) {
+      return table
+    }
+
+    const hasEmptyImageLink = /<a\b[^>]*href\s*=\s*(["'])[^"']+\1[^>]*>\s*<\/a\s*>/i.test(table)
+    const caption = table.match(/<td\b[^>]*class\s*=\s*(["'])[^"']*\btr-caption\b[^"']*\1[^>]*>([\s\S]*?)<\/td\s*>/i)
+    if (!hasEmptyImageLink || !caption) return table
+
+    const sourceText = decodeEntities(caption[2].replace(/<[^>]*>/g, ' ')).trim()
+    if (!/^https?:\/\/\S+$/i.test(sourceText)) return table
+
+    let sourceUrl: URL
+    try {
+      sourceUrl = new URL(sourceText)
+    } catch {
+      return table
+    }
+    if (sourceUrl.protocol !== 'http:' && sourceUrl.protocol !== 'https:') return table
+
+    const href = sourceUrl.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+    const sourceName = sourceUrl.hostname.toLocaleLowerCase('id-ID').includes('wikibooks')
+      ? 'Wikibooks'
+      : sourceUrl.hostname
+
+    return `<figure class="article-figure"><figcaption class="article-figure-caption">Sumber gambar: <a href="${href}" rel="nofollow noreferrer">${sourceName}</a></figcaption></figure>`
+  })
+}
+
+/**
  * Blogger stores the cover image as the first image in the article body too.
  * The detail page already renders the cover above the body, so suppress only
  * that first matching image while preserving every subsequent image.
@@ -83,16 +144,20 @@ export function ArticleRenderer({ content, title, coverImageUrl }: { content: st
   // Current CMS creation and Blogger import flows sanitize stored HTML before
   // persistence. Keep the established public trust model here rather than
   // introducing a browser-only sanitizer dependency into the server route.
-  const normalizedContent = suppressLeadingDuplicateCoverImage(
+  const bodyWithoutDuplicateCover = suppressLeadingDuplicateCoverImage(
     suppressLeadingDuplicateTitleH1(content, title),
     coverImageUrl,
+  )
+  const normalizedContent = provideLegacyImageAltText(
+    normalizeEmptyBloggerCaptionImages(bodyWithoutDuplicateCover),
+    title,
   )
 
   return (
     <div
       className="publication-article-content prose prose-sm max-w-none leading-relaxed text-text-secondary md:prose-base lg:prose-lg
         prose-headings:font-heading prose-headings:font-extrabold prose-headings:text-primary
-        prose-p:my-4 prose-p:text-text-secondary prose-a:text-accent hover:prose-a:text-primary
+        prose-p:my-4 prose-p:text-text-secondary prose-p:text-justify prose-a:text-accent hover:prose-a:text-primary
         prose-strong:text-primary prose-blockquote:border-l-primary prose-blockquote:bg-surface-alt prose-blockquote:text-primary
         prose-li:text-text-secondary prose-img:rounded-lg [&>*:first-child]:mt-0
         [&_.article-figure]:my-8 [&_.article-figure_img]:mx-auto [&_.article-figure_img]:w-full [&_.article-figure_img]:rounded-lg

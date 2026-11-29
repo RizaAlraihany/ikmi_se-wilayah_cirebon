@@ -3,6 +3,7 @@ import { requireAuth } from '@/core/authorization/guards'
 import { UnauthorizedError } from '@/core/errors/custom-errors'
 import { prisma } from '@/core/database/prisma'
 import type { Prisma } from '@prisma/client'
+import { currentActivePeriodOrder } from '@/features/organization/period-selection'
 
 async function currentScope() {
   try {
@@ -37,7 +38,7 @@ export const programQueries = {
     const periods = await prisma.period.findMany({
       where: { deletedAt: null },
       select: { id: true, name: true, status: true },
-      orderBy: [{ status: 'asc' }, { name: 'desc' }],
+      orderBy: [{ status: 'asc' }, ...currentActivePeriodOrder()],
     })
     const activePeriodId = periods.find((period) => period.status === 'ACTIVE')?.id ?? null
     const selectedPeriodId = periods.some((period) => period.id === requestedPeriodId)
@@ -93,7 +94,7 @@ export const programQueries = {
     if (!scope) return { units: [], periods: [], members: [], programs: [] }
     const [units, periods, members, programs] = await Promise.all([
       prisma.department.findMany({ where: isSuperAdminRole(scope.user.roleId) ? { deletedAt: null, status: 'ACTIVE' } : { id: scope.user.departmentId ?? '__no_unit_scope__', deletedAt: null, status: 'ACTIVE' }, select: { id: true, name: true, code: true }, orderBy: { name: 'asc' } }),
-      prisma.period.findMany({ where: { deletedAt: null, status: 'ACTIVE' }, select: { id: true, name: true, status: true }, orderBy: { name: 'desc' } }),
+      prisma.period.findMany({ where: { deletedAt: null, status: 'ACTIVE' }, select: { id: true, name: true, status: true }, orderBy: currentActivePeriodOrder() }),
       prisma.member.findMany({ where: { deletedAt: null }, select: { id: true, fullName: true, membershipStatus: true }, orderBy: { fullName: 'asc' } }),
       prisma.program.findMany({ where: scopedProgramWhere(scope), select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ])

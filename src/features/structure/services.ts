@@ -4,7 +4,7 @@ import { ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import type { SessionUser } from '@/core/authorization/rbac'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/core/errors/custom-errors'
 import { getCurrentStructurePeriod } from '@/features/public/public-structure'
-import type { AssignStructureInput } from './schemas'
+import type { AssignStructureInput, UpdateStructureAssignmentOrderInput } from './schemas'
 
 async function requireStructureActor(actorId: string) {
   const actor = await requireRoleForUser(actorId, ORGANIZATION_DASHBOARD_ROLE_IDS)
@@ -83,6 +83,50 @@ export const structureService = {
         },
       })
       return created
+    })
+  },
+
+  async updateAssignmentOrder(assignmentId: string, data: UpdateStructureAssignmentOrderInput, adminId: string) {
+    const actor = await requireStructureActor(adminId)
+    const assignment = await prisma.structureAssignment.findFirst({
+      where: { id: assignmentId, deletedAt: null },
+      select: {
+        id: true,
+        periodId: true,
+        departmentId: true,
+        positionId: true,
+        sortOrder: true,
+        period: { select: { status: true, deletedAt: true } },
+      },
+    })
+    if (!assignment) throw new NotFoundError('Penugasan tidak ditemukan.')
+
+    const currentPeriod = await getCurrentStructurePeriod()
+    if (!currentPeriod || assignment.periodId !== currentPeriod.id) {
+      throw new ValidationError('Penugasan bukan bagian dari periode struktur saat ini.')
+    }
+    if (assignment.period.status !== 'ACTIVE' || assignment.period.deletedAt) {
+      throw new ValidationError('Penugasan periode arsip tidak dapat diubah.')
+    }
+    await assertStructureUnitScope(actor, assignment.departmentId)
+    if (assignment.sortOrder === data.sortOrder) return assignment
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.structureAssignment.update({
+        where: { id: assignmentId },
+        data: { sortOrder: data.sortOrder },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE',
+          entity: 'StructureAssignment',
+          entityId: assignmentId,
+          userId: adminId,
+          oldData: JSON.stringify({ periodId: assignment.periodId, departmentId: assignment.departmentId, positionId: assignment.positionId, sortOrder: assignment.sortOrder }),
+          newData: JSON.stringify({ periodId: assignment.periodId, departmentId: assignment.departmentId, positionId: assignment.positionId, sortOrder: data.sortOrder }),
+        },
+      })
+      return updated
     })
   },
 

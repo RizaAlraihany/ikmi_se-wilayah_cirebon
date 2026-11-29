@@ -6,6 +6,7 @@ import {
   requirePermission,
   requireRoleForUser,
   requireSuperAdmin,
+  requireSuperAdminForUser,
 } from '@/core/authorization/guards'
 import { can } from '@/core/authorization/rbac'
 import { ForbiddenError, UnauthorizedError } from '@/core/errors/custom-errors'
@@ -105,6 +106,8 @@ describe('authorization guards', () => {
 
     await expect(requireDashboardRouteAccess('/admin/programs')).rejects.toBeInstanceOf(ForbiddenError)
     expect(canMock).not.toHaveBeenCalled()
+    await expect(requireDashboardRouteAccess('/admin/programs/new')).rejects.toBeInstanceOf(ForbiddenError)
+    expect(canMock).not.toHaveBeenCalled()
     await expect(requireDashboardRouteAccess('/admin/cms/posts')).resolves.toEqual(komdigiUser)
     expect(canMock).toHaveBeenCalledWith('post.view', komdigiUser)
   })
@@ -121,6 +124,17 @@ describe('authorization guards', () => {
     prismaMock.user.findFirst.mockResolvedValue(superAdmin as never)
 
     await expect(requireSuperAdmin()).resolves.toEqual(superAdmin)
+  })
+
+  it('keeps Program mutations Super Admin only despite legacy Organization grants', async () => {
+    canMock.mockResolvedValue(true)
+
+    await expect(requireSuperAdminForUser(activeUser.id)).rejects.toBeInstanceOf(ForbiddenError)
+    expect(canMock).not.toHaveBeenCalled()
+
+    const superAdmin = { ...activeUser, roleId: 'super_admin' }
+    prismaMock.user.findFirst.mockResolvedValue(superAdmin as never)
+    await expect(requireSuperAdminForUser(superAdmin.id)).resolves.toEqual(superAdmin)
   })
 
   it('enforces the centralized Organization role boundary independently of permissions', async () => {

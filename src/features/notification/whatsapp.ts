@@ -1,6 +1,7 @@
 import { Prisma, WhatsappMessageStatus } from '@prisma/client'
 import { prisma } from '@/core/database/prisma'
 import { logger } from '@/core/monitoring/logger'
+import { logRequestError } from '@/core/monitoring/request-error'
 
 const FONNTE_SEND_URL = 'https://api.fonnte.com/send'
 const DELIVERY_CLAIM_TTL_MS = 5 * 60 * 1000
@@ -213,10 +214,8 @@ export async function sendWhatsappMessage(
     return { success: true, providerMessageId: messageId }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Kegagalan provider tidak diketahui.'
-    logger.error(error, {
+    await logRequestError(error, {
       workflow: 'pamflet_request_whatsapp_delivery',
-      idempotencyKey,
-      recipientSuffix: recipient.slice(-4),
     })
     try {
       await prisma.whatsappMessageLog.update({
@@ -228,9 +227,8 @@ export async function sendWhatsappMessage(
         },
       })
     } catch (databaseError) {
-      logger.error(databaseError, {
+      await logRequestError(databaseError, {
         workflow: 'pamflet_request_whatsapp_failure_persistence',
-        idempotencyKey,
       })
     }
     return { success: false, error: errorMessage }
@@ -265,9 +263,9 @@ async function recordMissingRecipient(reqInfo: PamfletNotificationInfo, message:
       },
     })
   } catch (databaseError) {
-    logger.error(databaseError, {
+    await logRequestError(databaseError, {
       workflow: 'pamflet_request_recipient_config_failure',
-      requestId: reqInfo.id,
+      pamfletRequestId: reqInfo.id,
     })
   }
 

@@ -536,6 +536,7 @@ model ContentPlan {
 model KaryaTulis {
   id               String           @id @default(cuid())
   submissionNumber String           @unique @map("submission_number")
+  idempotencyKey   String?          @unique @map("idempotency_key")
   title            String
   content          String?          @db.Text
   fileUrl          String?          @map("file_url")
@@ -983,6 +984,7 @@ model LPJSubmission {
 model Registration {
   id                     String    @id @default(cuid())
   registrationNumber     String?   @unique @map("registration_number")
+  submitTokenHash        String?   @unique @map("submit_token_hash")
   fullName               String    @map("full_name")
   email                  String?
   campus                 String
@@ -1235,13 +1237,14 @@ model WhatsappMessageLog {
 }
 
 model AuditLog {
-  id       String      @id @default(cuid())
-  action   AuditAction
-  entity   String
-  entityId String      @map("entity_id")
-  oldData  String?     @map("old_data") @db.Text
-  newData  String?     @map("new_data") @db.Text
-  userId   String?     @map("user_id")
+  id        String      @id @default(cuid())
+  action    AuditAction
+  entity    String
+  entityId  String      @map("entity_id")
+  oldData   String?     @map("old_data") @db.Text
+  newData   String?     @map("new_data") @db.Text
+  userId    String?     @map("user_id")
+  requestId String?    @map("request_id")
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -1255,6 +1258,7 @@ model AuditLog {
   @@index([userId])
   @@index([action, createdAt])
   @@index([createdAt])
+  @@index([requestId])
   @@map("audit_logs")
 }
 

@@ -8,6 +8,9 @@ import { DepartmentGrid, type DepartmentData } from "./department-grid";
 import type { StrukturCardMember } from "./struktur-card";
 import { GlobalPageHeader } from "../_components/global-page-header";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: "Struktur Pengurus",
   description:

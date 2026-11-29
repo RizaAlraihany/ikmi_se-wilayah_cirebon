@@ -1,4 +1,4 @@
-import { getActivePublicStructure, getCurrentStructurePeriod } from '@/features/public/public-structure'
+import { getActivePublicStructure, getCurrentStructurePeriod, getPublicCabinetProfile } from '@/features/public/public-structure'
 import { prismaMock } from '../prisma-mock'
 
 const department = {
@@ -11,6 +11,33 @@ const department = {
 }
 
 describe('public structure read model', () => {
+  it('projects only a valid persisted cabinet profile for the requested period', async () => {
+    const cabinet = {
+      tagline: 'Bergerak bersama',
+      description: 'Arah kerja kabinet periode berjalan.',
+      vision: 'Visi kabinet yang disimpan.',
+      missions: ['Misi kabinet yang disimpan.'],
+      logoUrl: '',
+    }
+    prismaMock.webConfig.findFirst.mockResolvedValueOnce({
+      valueJson: JSON.stringify(cabinet),
+    } as never)
+
+    await expect(getPublicCabinetProfile('period-1')).resolves.toEqual(cabinet)
+    expect(prismaMock.webConfig.findFirst).toHaveBeenCalledWith({
+      where: { key: 'cabinet:period-1', deletedAt: null },
+      select: { valueJson: true },
+    })
+  })
+
+  it('returns no public cabinet profile for missing or malformed configuration', async () => {
+    prismaMock.webConfig.findFirst.mockResolvedValueOnce(null)
+    await expect(getPublicCabinetProfile('period-1')).resolves.toBeNull()
+
+    prismaMock.webConfig.findFirst.mockResolvedValueOnce({ valueJson: '{broken' } as never)
+    await expect(getPublicCabinetProfile('period-1')).resolves.toBeNull()
+  })
+
   it('merges valid legacy officers while ignoring malformed assignments', async () => {
     prismaMock.period.findFirst.mockResolvedValueOnce({
       id: 'period-1',

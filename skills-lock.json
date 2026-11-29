@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "UI/UX Intelligence Expert": {
+      "source": "boshi-xixixi/traeskill",
+      "sourceType": "github",
+      "skillPath": ".trae/skills/02_Designer_UIUXIntelligence/SKILL.md",
+      "computedHash": "82bb599e0ba5db513c3435e04b2342565d4fbcdadd3d13f0bac2fb55c10c8aaa"
+    }
+  }
+}

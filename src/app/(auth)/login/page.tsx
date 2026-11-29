@@ -3,6 +3,7 @@ import { Metadata } from "next";
 import { LoginForm } from "./login-form";
 import { Card, CardContent } from "@/components/ui/card";
 import { IKMI_LOGO_URL } from "@/core/brand/assets";
+import { getSafeDashboardReturnPath } from "@/features/auth/redirect";
 
 export const metadata: Metadata = {
   title: "Login | Sistem Informasi Terpadu IKMI Cirebon",
@@ -10,7 +11,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const { callbackUrl } = await searchParams;
   return (
     <main className="relative isolate min-h-dvh overflow-hidden bg-background">
       <div className="mx-auto grid min-h-dvh w-full max-w-[120rem] lg:grid-cols-[minmax(20rem,0.82fr)_minmax(30rem,1.18fr)]">
@@ -61,7 +67,7 @@ export default function LoginPage() {
                 </p>
               </div>
             </div>
-            <LoginForm />
+            <LoginForm callbackUrl={getSafeDashboardReturnPath(callbackUrl)} />
             <p className="whitespace-nowrap border-t border-border pt-5 text-xs leading-6 tracking-[-0.01em] text-text-secondary sm:text-sm sm:tracking-normal">
               Hubungi Super Admin untuk mendapatkan akses.
             </p>

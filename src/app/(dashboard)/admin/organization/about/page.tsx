@@ -11,7 +11,7 @@ export default async function OrganizationAboutPage() {
   const actor = await requireAuth()
   await requireRoleForUser(actor, ORGANIZATION_DASHBOARD_ROLE_IDS)
   const [initialContent, organization] = await Promise.all([
-    webConfigQueries.getPublicAboutContent(),
+    webConfigQueries.getAboutContentForEditor(),
     organizationQueries.getOverview(),
   ])
   const activePeriod = organization.periods.find((period) => period.status === 'ACTIVE') ?? null

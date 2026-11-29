@@ -93,6 +93,7 @@ describe('bloggerImportService', () => {
         sourceProvider: 'BLOGGER',
         sourcePostId: bloggerPost.id,
         sourceUrl: bloggerPost.url,
+        excerpt: 'Konten arsip kegiatan IKMI.',
         authorName: bloggerPost.author.displayName,
         publishedAt: new Date(bloggerPost.published),
       }),

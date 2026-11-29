@@ -10,12 +10,13 @@ import { RegistrationDetailActions } from './registration-detail-actions'
 import { REGISTRATION_STATUS_LABELS as statusLabelMap, REGISTRATION_STATUS_TONES as statusColorMap } from '@/features/registration/domain'
 import { requireRegistrationReviewAccess } from '@/features/registration/access'
 
-export default async function RegistrationDetailPage(props: { params: Promise<{ id: string }> }) {
+export default async function RegistrationDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
   await requireRegistrationReviewAccess()
-  const params = await props.params
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams])
+  const archivedView = searchParams.view === 'archived'
 
-  const registration = await prisma.registration.findUnique({
-    where: { id: params.id, deletedAt: null },
+  const registration = await prisma.registration.findFirst({
+    where: { id: params.id, ...(archivedView ? { deletedAt: { not: null } } : { deletedAt: null }) },
     include: { member: { select: { id: true, membershipStatus: true } } },
   })
 
@@ -26,7 +27,7 @@ export default async function RegistrationDetailPage(props: { params: Promise<{ 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4 border-b-2 border-primary pb-5">
-        <Link href="/admin/organization/registrations">
+        <Link href={archivedView ? '/admin/organization/registrations?view=archived' : '/admin/organization/registrations'}>
           <Button variant="ghost" size="icon" className="h-9 w-9">
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -52,6 +53,7 @@ export default async function RegistrationDetailPage(props: { params: Promise<{ 
                     <Badge tone={statusColorMap[registration.status]}>
                       {statusLabelMap[registration.status]}
                     </Badge>
+                    {registration.deletedAt ? <Badge tone="surface">Diarsipkan</Badge> : null}
                     {registration.member?.membershipStatus === 'ACTIVE_MEMBER' ? <Badge tone="success">Anggota Aktif</Badge> : null}
                     <span className="text-xs text-muted-foreground">
                       Mendaftar: {format(registration.createdAt, 'dd MMM yyyy HH:mm', { locale: localeId })}
@@ -108,6 +110,7 @@ export default async function RegistrationDetailPage(props: { params: Promise<{ 
           <RegistrationDetailActions
             id={registration.id}
             status={registration.status}
+            archived={Boolean(registration.deletedAt)}
           />
         </div>
       </div>

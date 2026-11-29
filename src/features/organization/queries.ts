@@ -1,6 +1,7 @@
 import { prisma } from '@/core/database/prisma'
 import { requireOrganizationAccess } from './access'
 import { cabinetConfigKey, cabinetSchema } from './cabinet'
+import { currentActivePeriodOrder } from './period-selection'
 
 export const organizationQueries = {
   async getPeriodSettings() {
@@ -8,7 +9,7 @@ export const organizationQueries = {
 
     const activePeriod = await prisma.period.findFirst({
       where: { status: 'ACTIVE', deletedAt: null },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      orderBy: currentActivePeriodOrder(),
     })
 
     const history = await prisma.period.findMany({
@@ -57,7 +58,7 @@ export const organizationQueries = {
     const [periods, units, members] = await Promise.all([
       prisma.period.findMany({
         where: { deletedAt: null },
-        orderBy: [{ status: 'asc' }, { name: 'asc' }],
+        orderBy: [{ status: 'asc' }, ...currentActivePeriodOrder()],
       }),
       prisma.department.findMany({
         where: { deletedAt: null },

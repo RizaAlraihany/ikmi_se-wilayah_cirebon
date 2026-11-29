@@ -72,4 +72,13 @@ describe('BlogList', () => {
     expect(screen.getByRole('heading', { name: 'Opini Terbaru Anggota' })).toHaveClass('publication-card-title')
     expect(screen.getByRole('link', { name: /Berita Utama IKMI/i })).toHaveAttribute('href', '/publikasi/berita-utama')
   })
+
+  it('keeps a featured post with no cover typographic instead of showing an empty image block', () => {
+    render(<BlogList initialPosts={[posts[0]]} />)
+
+    const featuredLink = screen.getByRole('link', { name: /Berita Utama IKMI/i })
+    expect(featuredLink).toHaveClass('publication-featured-card--text-only')
+    expect(featuredLink.querySelector('.publication-featured-media')).toBeNull()
+    expect(featuredLink).toHaveTextContent('Rangkuman berita organisasi.')
+  })
 })

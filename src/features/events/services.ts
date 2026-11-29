@@ -5,9 +5,11 @@ import { eventPolicies } from './policies'
 import { eventCreateSchema, EventCreateInput, eventUpdateSchema, EventUpdateInput } from './schemas'
 import { prisma } from '@/core/database/prisma'
 import { EventStatus } from '@prisma/client'
+import { requireSuperAdminForUser } from '@/core/authorization/guards'
 
 export const eventService = {
   async createEvent(input: EventCreateInput, userId: string) {
+    await requireSuperAdminForUser(userId)
     const validated = eventCreateSchema.parse(input)
     
     if (validated.startDate >= validated.endDate) {
@@ -56,6 +58,7 @@ export const eventService = {
   },
 
   async updateEvent(id: string, input: EventUpdateInput, userId: string) {
+    await requireSuperAdminForUser(userId)
     const validated = eventUpdateSchema.parse(input)
     
     if (validated.startDate && validated.endDate && validated.startDate >= validated.endDate) {
@@ -131,6 +134,7 @@ export const eventService = {
   },
 
   async deleteEvent(id: string, userId: string) {
+    await requireSuperAdminForUser(userId)
     const event = await eventQueries.getEventById(id)
     if (!event) throw new NotFoundError('Event tidak ditemukan')
 

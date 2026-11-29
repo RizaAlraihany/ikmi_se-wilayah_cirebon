@@ -15,7 +15,7 @@ export const submitKaryaTulisSchema = z.object({
   // Identitas
   authorName: z.string().min(3, 'Nama minimal 3 karakter').max(100),
   authorEmail: z.string().email('Format email tidak valid'),
-  authorWhatsapp: z.string().min(9, 'Nomor WhatsApp tidak valid').max(20),
+  authorWhatsapp: z.string().trim().max(20, 'Nomor WhatsApp tidak valid').refine((value) => value === '' || value.length >= 9, 'Nomor WhatsApp tidak valid').optional().transform((value) => value || undefined),
   authorStatus: z.enum(['Anggota', 'Pengurus'], { required_error: 'Status IKMI harus dipilih' }),
   authorUnit: z.string().trim().max(120, 'Unit maksimal 120 karakter').optional(),
   consent: z.literal('on', { errorMap: () => ({ message: 'Persetujuan pengiriman wajib dicentang.' }) }),

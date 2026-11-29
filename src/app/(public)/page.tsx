@@ -15,11 +15,15 @@ import {
 
 import { postQueries } from "@/features/blog/queries";
 import { publicationPath } from "@/features/blog/publication-routes";
-import { deriveAgendaStatus } from "@/features/agendas/domain";
 import { getActivePublicBanners } from "@/features/homepage-banner/queries";
-import { getPublicAgendaOccurrences } from "@/features/public/public-agenda";
+import {
+  getPublicAgendaOccurrences,
+  selectNearestHomepageAgendas,
+} from "@/features/public/public-agenda";
 import { webConfigQueries } from "@/features/web-config/queries";
 import { defaultWebConfig } from "@/features/web-config/default-config";
+import { normalizeHomepageContent } from "@/features/web-config/content-contract";
+import { withPublicReadFallback } from "@/features/public/public-read-fallback";
 import {
   HeroSlideshow,
   type HeroFloatingBadge,
@@ -165,13 +169,27 @@ const campaignPhasePresentation = {
 export default async function Home() {
   const now = new Date();
 
-  const [activeCampaigns, agendas, posts, homepageContent] =
+  const [campaignsResult, agendasResult, postsResult, homepageContentResult] =
     await Promise.all([
-      getActivePublicBanners(),
-      getPublicAgendaOccurrences(),
-      postQueries.getPublishedPosts(4),
-      webConfigQueries.getPublicHomepageContent(),
+      withPublicReadFallback("homepage.banners", getActivePublicBanners, []),
+      withPublicReadFallback("homepage.agendas", getPublicAgendaOccurrences, []),
+      withPublicReadFallback("homepage.publications", () => postQueries.getPublishedPosts(4), []),
+      withPublicReadFallback(
+        "homepage.content",
+        () => webConfigQueries.getPublicHomepageContent(),
+        normalizeHomepageContent({}),
+      ),
     ]);
+  const activeCampaigns = campaignsResult.data;
+  const agendas = agendasResult.data;
+  const posts = postsResult.data;
+  const homepageContent = homepageContentResult.data;
+  const hasUnavailablePublicData = [
+    campaignsResult,
+    agendasResult,
+    postsResult,
+    homepageContentResult,
+  ].some((result) => result.unavailable);
 
   /*
    * Hero sekarang hanya memakai foto dokumentasi.
@@ -193,21 +211,7 @@ export default async function Home() {
    * Agenda Beranda mengikuti bulan berjalan di zona waktu Asia/Jakarta.
    * Agenda batal tidak ditampilkan pada ringkasan homepage.
    */
-  const nearestAgendas = agendas
-    .filter(
-      (agenda) =>
-        deriveAgendaStatus(
-          {
-            startDatetime: agenda.start,
-            endDatetime: agenda.end,
-            status: agenda.status,
-            scheduleType: agenda.scheduleType,
-          },
-          now,
-        ) === "AKAN_DATANG",
-    )
-    .sort((left, right) => left.start.getTime() - right.start.getTime())
-    .slice(0, 3);
+  const nearestAgendas = selectNearestHomepageAgendas(agendas, now);
 
   const featuredCampaign = activeCampaigns[0] ?? null;
   const campaignRecord = asRecord(featuredCampaign);
@@ -257,6 +261,11 @@ export default async function Home() {
 
   return (
     <main id="view-beranda" className="home-page">
+      {hasUnavailablePublicData ? (
+        <div className="home-data-warning" role="status">
+          Sebagian informasi Beranda sedang tidak dapat dimuat. Silakan muat ulang halaman beberapa saat lagi.
+        </div>
+      ) : null}
       <HeroSlideshow
         slides={heroSlides}
         eyebrow={homepageContent.hero.eyebrow}
@@ -396,7 +405,7 @@ export default async function Home() {
               ) : (
                 <div className="hm-empty-row">
                   <CalendarDays aria-hidden="true" />
-                  <span>Jadwal akan muncul ketika tersedia.</span>
+                  <span>{agendasResult.unavailable ? "Agenda sementara tidak dapat dimuat. Silakan muat ulang halaman." : "Jadwal akan muncul ketika tersedia."}</span>
                 </div>
               )}
 
@@ -409,7 +418,7 @@ export default async function Home() {
             <div className="hm-col-program">
               <p className="hm-col-label">Kegiatan Pilihan</p>
 
-              {featuredCampaign && campaignDesktopImage && campaignMobileImage && campaignHeadline && campaignPhase ? (
+              {featuredCampaign && campaignDesktopImage && campaignHeadline && campaignPhase ? (
                 <div className="hm-program-card">
                   <div className="hm-program-media">
                     <Image
@@ -420,7 +429,7 @@ export default async function Home() {
                       className="hm-cover-img hidden md:block"
                     />
                     <Image
-                      src={campaignMobileImage}
+                      src={campaignMobileImage || campaignDesktopImage}
                       alt=""
                       fill
                       sizes="100vw"
@@ -444,7 +453,29 @@ export default async function Home() {
                     ) : null}
                   </div>
                 </div>
-              ) : null}
+              ) : (
+                <div className="hm-program-card hm-program-card--default">
+                  <div className="hm-program-media">
+                    <div className="hm-media-empty" aria-hidden="true">
+                      <Briefcase aria-hidden="true" />
+                    </div>
+                    <span className="hm-status-badge hm-status-is-upcoming">
+                      Kaderisasi &amp; Aksi
+                    </span>
+                  </div>
+
+                  <div className="hm-program-body">
+                    <h3>Program &amp; Kaderisasi Mahasiswa</h3>
+                    <p className="hm-program-desc">
+                      Temukan dan ikuti beragam inisiatif intelektual, sosial, dan kaderisasi kepemimpinan IKMI Se-Wilayah Cirebon.
+                    </p>
+                    <Link href="/kegiatan" className="hm-text-link">
+                      Jelajahi Semua Kegiatan
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -551,8 +582,8 @@ export default async function Home() {
             </div>
           ) : (
             <EmptyEditorial
-              title="Belum ada publikasi"
-              description="Berita, opini, artikel, dan kajian yang terbit akan ditampilkan di sini."
+              title={postsResult.unavailable ? "Publikasi sementara tidak tersedia" : "Belum ada publikasi"}
+              description={postsResult.unavailable ? "Kami belum dapat memuat publikasi. Silakan muat ulang halaman beberapa saat lagi." : "Berita, opini, artikel, dan kajian yang terbit akan ditampilkan di sini."}
               actionHref="/publikasi"
               actionLabel="Kunjungi publikasi"
             />

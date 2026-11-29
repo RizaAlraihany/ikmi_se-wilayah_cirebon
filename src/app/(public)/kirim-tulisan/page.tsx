@@ -26,7 +26,7 @@ export default async function KirimTulisanPage() {
       />
 
       <div className="public-page-content public-container grid max-w-5xl gap-8 md:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] md:gap-10">
-        <div className="space-y-6">
+        <div className="space-y-6 md:sticky md:top-28 md:self-start">
           <div className="border-t-2 border-accent pt-5">
             <h2 className="font-heading text-lg font-bold text-primary">
               Sebelum menulis
@@ -38,7 +38,7 @@ export default async function KirimTulisanPage() {
               </li>
               <li className="flex gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                <span>Gambar di dalam tulisan mendukung format <strong>JPG</strong>, <strong>PNG</strong>, <strong>WebP</strong>, <strong>HEIC</strong>, atau <strong>HEIF</strong> hingga <strong>4 MB</strong>.</span>
+                <span>Gambar di dalam tulisan mendukung format <strong>JPG</strong>, <strong>PNG</strong>, atau <strong>WebP</strong> hingga <strong>5 MiB per gambar</strong>.</span>
               </li>
               <li className="flex gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />

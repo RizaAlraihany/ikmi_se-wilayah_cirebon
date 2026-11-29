@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { Alert } from '@/components/ui/alert'
 import { getCampaignProgramOptions, getCampaignPublicationOptions, getHomepageBannerById } from '@/features/homepage-banner/queries'
 import { BannerForm } from '../_components/banner-form'
 
@@ -32,6 +33,7 @@ export default async function EditCampaignPage({ params }: Props) {
         </p>
       </div>
 
+      {banner.phase === 'AFTER' && !banner.publicationAvailable ? <Alert tone="warning" title="Publikasi tujuan tidak tersedia">Banner ini tidak ditampilkan di homepage. Pilih publikasi yang masih terbit untuk mengaktifkannya kembali.</Alert> : null}
       <BannerForm banner={banner} programs={programs} publications={publications} />
     </div>
   )

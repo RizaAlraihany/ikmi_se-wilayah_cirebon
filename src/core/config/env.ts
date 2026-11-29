@@ -17,7 +17,8 @@ const envSchema = z.object({
 const _env = envSchema.safeParse(process.env)
 
 if (!_env.success) {
-  console.error('❌ Variabel Environment (ENV) tidak valid:', _env.error.format())
+  const invalidVariables = Object.keys(_env.error.flatten().fieldErrors)
+  console.error('❌ Variabel Environment (ENV) tidak valid:', invalidVariables.join(', '))
   throw new Error('Validasi Environment Variables gagal.')
 }
 
