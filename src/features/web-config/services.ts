@@ -5,10 +5,10 @@ import { serializeAuditData } from '@/features/audit/audit-data'
 import { requireRoleForUser, type ActiveSessionUser } from '@/core/authorization/guards'
 import { KOMDIGI_DASHBOARD_ROLE_IDS, ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { CONTACT_CONFIG_KEY } from './contact-contract'
-import { aboutContentSchema, homepageContentSchema, pageHeroesContentSchema, type AboutContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
+import { aboutContentSchema, aboutExtendedContentSchema, homepageContentSchema, pageHeroesContentSchema, type AboutContentInput, type AboutExtendedContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
 
-function parseObject(valueJson: string | undefined): Record<string, unknown> {
-  if (!valueJson) return {}
+function parseObject(valueJson: unknown): Record<string, unknown> {
+  if (typeof valueJson !== 'string' || !valueJson) return {}
   try {
     const value: unknown = JSON.parse(valueJson)
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -109,6 +109,42 @@ export const webConfigService = {
           action: 'SECURITY_SETTING_CHANGE',
           entity: 'WebConfig',
           entityId: 'about_page',
+          oldData: existing ? serializeAuditData(existing.valueJson) : null,
+          newData: serializeAuditData(valueJson),
+          userId: allowedActor.id,
+        },
+      }),
+    ])
+  },
+
+  async updateAboutExtendedContent(input: AboutExtendedContentInput, actor: ActiveSessionUser) {
+    const validated = aboutExtendedContentSchema.parse(input)
+    const allowedActor = await requireRoleForUser(actor, ORGANIZATION_DASHBOARD_ROLE_IDS)
+    const existing = await webConfigQueries.getWebConfigByKey('about_page_extended')
+    const current = parseObject(existing?.valueJson)
+    const currentMedia = parseObject(current.media as string | undefined)
+    const value = {
+      ...current,
+      media: {
+        ...currentMedia,
+        cabinetImageUrl: validated.cabinetImageUrl,
+        historyImages: validated.historyImages,
+      },
+      historySteps: validated.historySteps,
+    }
+    const valueJson = JSON.stringify(value)
+
+    await prisma.$transaction([
+      prisma.webConfig.upsert({
+        where: { key: 'about_page_extended' },
+        update: { valueJson, deletedAt: null },
+        create: { key: 'about_page_extended', valueJson },
+      }),
+      prisma.auditLog.create({
+        data: {
+          action: 'SECURITY_SETTING_CHANGE',
+          entity: 'WebConfig',
+          entityId: 'about_page_extended',
           oldData: existing ? serializeAuditData(existing.valueJson) : null,
           newData: serializeAuditData(valueJson),
           userId: allowedActor.id,

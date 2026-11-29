@@ -70,29 +70,6 @@ const MISSION_META = [
  * Fakta eksplisit yang diberikan: IKMI berdiri 1 Desember 1999.
  * Milestone berikutnya menggambarkan prinsip perkembangan organisasi.
  */
-const HISTORY_STEPS = [
-  {
-    meta: "1 Desember 1999",
-    title: "IKMI Berdiri",
-  },
-  {
-    meta: "Persatuan",
-    title: "Ruang Bersama",
-  },
-  {
-    meta: "Dialektika",
-    title: "Keilmuan & Kedaerahan",
-  },
-  {
-    meta: "Regenerasi",
-    title: "Lintas Generasi",
-  },
-  {
-    meta: "Kini",
-    title: "Melanjutkan Perjalanan",
-  },
-] as const;
-
 export const metadata = {
   title: "Tentang IKMI Cirebon",
   description:
@@ -507,10 +484,11 @@ function OfficerAvatar({ src, name }: { src: string | null; name: string }) {
 }
 
 export default async function TentangPage() {
-  const [structure, webConfig, aboutContent] = await Promise.all([
+  const [structure, webConfig, aboutContent, aboutExtended] = await Promise.all([
     getActivePublicStructure(),
     webConfigQueries.getMergedWebConfig(),
     webConfigQueries.getPublicAboutContent(),
+    webConfigQueries.getAboutExtendedContentForEditor(),
   ]);
 
   const { period, assignments } = structure;
@@ -529,12 +507,13 @@ export default async function TentangPage() {
   const profileImage = aboutContent.profile.imageUrl;
 
   const cabinetImage =
+    (aboutExtended.cabinetImageUrl ||
     readMediaUrl(mediaRecord, [
       "cabinetImageUrl",
       "cabinetImage",
       "cabinetPhotoUrl",
       "cabinet",
-    ]) ??
+    ])) ??
     readMediaUrl(aboutRecord, [
       "cabinetImageUrl",
       "cabinetImage",
@@ -542,11 +521,13 @@ export default async function TentangPage() {
     ]);
 
   const historyImages =
-    readMediaArray(mediaRecord, [
+    (aboutExtended.historyImages.some(Boolean)
+      ? aboutExtended.historyImages
+      : readMediaArray(mediaRecord, [
       "historyImages",
       "historyImageUrls",
       "archiveImages",
-    ]) ??
+      ])) ??
     readMediaArray(aboutRecord, [
       "historyImages",
       "historyImageUrls",
@@ -664,7 +645,7 @@ export default async function TentangPage() {
               className="about-history-track"
               aria-label="Garis perjalanan IKMI"
             >
-              {HISTORY_STEPS.map((step, index) => (
+              {aboutExtended.historySteps.map((step, index) => (
                 <article
                   className="about-history-step"
                   key={`${step.meta}-${step.title}`}

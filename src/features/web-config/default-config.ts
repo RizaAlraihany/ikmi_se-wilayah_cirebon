@@ -123,6 +123,17 @@ export const defaultWebConfig = {
     ]
   },
   about_page_extended: {
+    media: {
+      cabinetImageUrl: '',
+      historyImages: ['', '', '', '', ''],
+    },
+    historySteps: [
+      { meta: '1 Desember 1999', title: 'IKMI Berdiri' },
+      { meta: 'Persatuan', title: 'Ruang Bersama' },
+      { meta: 'Dialektika', title: 'Keilmuan & Kedaerahan' },
+      { meta: 'Regenerasi', title: 'Lintas Generasi' },
+      { meta: 'Kini', title: 'Melanjutkan Perjalanan' },
+    ],
     fallbackCabinet: {
       name: 'Sri Nangala Wira Perkasa',
       period: '2026–2027',

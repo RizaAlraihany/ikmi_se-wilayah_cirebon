@@ -8,26 +8,39 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { updateAboutContentAction, uploadAboutImageAction } from '@/features/web-config/actions'
-import type { AboutContentInput } from '@/features/web-config/content-contract'
+import { updateAboutContentAction, updateAboutExtendedContentAction, uploadAboutImageAction } from '@/features/web-config/actions'
+import { actionPayloadError } from '@/core/storage/action-payload'
+import type { AboutContentInput, AboutExtendedContentInput } from '@/features/web-config/content-contract'
 
-export function AboutContentForm({ initialContent }: { initialContent: AboutContentInput }) {
+type ImageTarget = 'hero' | 'profile' | 'cabinet' | `history-${number}`
+
+export function AboutContentForm({ initialContent, initialExtendedContent }: { initialContent: AboutContentInput; initialExtendedContent: AboutExtendedContentInput }) {
   const router = useRouter()
   const [content, setContent] = useState(initialContent)
+  const [extendedContent, setExtendedContent] = useState(initialExtendedContent)
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState<'hero' | 'profile' | null>(null)
+  const [uploading, setUploading] = useState<ImageTarget | null>(null)
 
-  async function uploadImage(target: 'hero' | 'profile', file?: File) {
+  async function uploadImage(target: ImageTarget, file?: File) {
     if (!file) return
     setUploading(target)
     setMessage('')
     try {
       const data = new FormData()
       data.set('file', file)
+      const sizeError = actionPayloadError(data)
+      if (sizeError) return setMessage(sizeError)
       const result = await uploadAboutImageAction(data)
       if (result.error || !result.url) return setMessage(result.error || 'Gambar belum dapat diunggah.')
-      setContent((current) => ({ ...current, [target]: { ...current[target], imageUrl: result.url } }))
+      if (target === 'hero' || target === 'profile') {
+        setContent((current) => ({ ...current, [target]: { ...current[target], imageUrl: result.url } }))
+      } else if (target === 'cabinet') {
+        setExtendedContent((current) => ({ ...current, cabinetImageUrl: result.url }))
+      } else {
+        const index = Number(target.replace('history-', ''))
+        setExtendedContent((current) => ({ ...current, historyImages: current.historyImages.map((image, imageIndex) => imageIndex === index ? result.url! : image) }))
+      }
     } catch {
       setMessage('Gambar belum dapat diunggah. Silakan coba lagi.')
     } finally {
@@ -41,9 +54,13 @@ export function AboutContentForm({ initialContent }: { initialContent: AboutCont
     setSaving(true)
     setMessage('')
     try {
-      const result = await updateAboutContentAction(content)
-      setMessage(result?.error || 'Konten Tentang berhasil disimpan.')
-      if (!result?.error) router.refresh()
+      const [contentResult, extendedResult] = await Promise.all([
+        updateAboutContentAction(content),
+        updateAboutExtendedContentAction(extendedContent),
+      ])
+      const error = contentResult?.error || extendedResult?.error
+      setMessage(error || 'Konten Tentang berhasil disimpan.')
+      if (!error) router.refresh()
     } catch {
       setMessage('Konten Tentang belum dapat disimpan. Silakan coba lagi.')
     } finally {
@@ -70,6 +87,21 @@ export function AboutContentForm({ initialContent }: { initialContent: AboutCont
       <Field label="Isi sejarah" htmlFor="about-history"><Textarea id="about-history" rows={10} value={content.history.description} onChange={(event) => setContent({ ...content, history: { ...content.history, description: event.target.value } })} /></Field>
       <Field label="Kutipan sejarah" htmlFor="about-history-quote"><Textarea id="about-history-quote" rows={3} value={content.history.quote} onChange={(event) => setContent({ ...content, history: { ...content.history, quote: event.target.value } })} /></Field>
     </Section>
+    <Section title="Foto dan timeline halaman Tentang">
+      <p className="text-sm leading-6 text-text-secondary">Isi foto kabinet dan foto arsip perjalanan. Lima langkah timeline dapat disesuaikan tanpa mengubah struktur halaman publik.</p>
+      <ImageField id="about-cabinet-image" label="Foto kabinet" value={extendedContent.cabinetImageUrl} uploading={uploading === 'cabinet'} onUrl={(value) => setExtendedContent({ ...extendedContent, cabinetImageUrl: value })} onFile={(file) => void uploadImage('cabinet', file)} />
+      <div className="grid gap-6 border-t border-border pt-5">
+        {extendedContent.historySteps.map((step, index) => (
+          <div key={`history-${index}`} className="grid gap-4 rounded-2xl border border-border p-4 md:grid-cols-[1fr_1.4fr]">
+            <div className="grid gap-4 sm:grid-cols-2 md:col-span-2">
+              <Field label={`Label langkah ${index + 1}`} htmlFor={`about-history-meta-${index}`}><Input id={`about-history-meta-${index}`} value={step.meta} maxLength={120} onChange={(event) => setExtendedContent({ ...extendedContent, historySteps: extendedContent.historySteps.map((item, itemIndex) => itemIndex === index ? { ...item, meta: event.target.value } : item) })} /></Field>
+              <Field label={`Judul langkah ${index + 1}`} htmlFor={`about-history-step-title-${index}`}><Input id={`about-history-step-title-${index}`} value={step.title} maxLength={160} onChange={(event) => setExtendedContent({ ...extendedContent, historySteps: extendedContent.historySteps.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item) })} /></Field>
+            </div>
+            <div className="md:col-span-2"><ImageField id={`about-history-image-${index}`} label={`Foto langkah ${index + 1}`} value={extendedContent.historyImages[index] || ''} uploading={uploading === `history-${index}`} onUrl={(value) => setExtendedContent({ ...extendedContent, historyImages: extendedContent.historyImages.map((image, imageIndex) => imageIndex === index ? value : image) })} onFile={(file) => void uploadImage(`history-${index}`, file)} /></div>
+          </div>
+        ))}
+      </div>
+    </Section>
     <Section title="CTA Struktur">
       <Field label="Judul CTA" htmlFor="about-structure-title"><Input id="about-structure-title" value={content.structureCta.title} onChange={(event) => setContent({ ...content, structureCta: { ...content.structureCta, title: event.target.value } })} /></Field>
       <Field label="Deskripsi CTA" htmlFor="about-structure-description"><Textarea id="about-structure-description" rows={4} value={content.structureCta.description} onChange={(event) => setContent({ ...content, structureCta: { ...content.structureCta, description: event.target.value } })} /></Field>
@@ -88,5 +120,5 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
 }
 
 function ImageField({ id, label, value, uploading, onUrl, onFile }: { id: string; label: string; value: string; uploading: boolean; onUrl: (value: string) => void; onFile: (file?: File) => void }) {
-  return <div className="grid gap-4 md:grid-cols-[1fr_12rem]"><div className="space-y-3"><Field label={`${label} URL`} htmlFor={id}><Input id={id} type="url" value={value} onChange={(event) => onUrl(event.target.value)} /></Field><Input aria-label={`Unggah ${label.toLowerCase()}`} type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" disabled={uploading} onChange={(event) => onFile(event.target.files?.[0])} /></div><div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-muted"><Image src={value} alt={`Preview ${label.toLowerCase()}`} fill sizes="192px" className="object-cover" /></div></div>
+  return <div className="grid gap-4 md:grid-cols-[1fr_12rem]"><div className="space-y-3"><Field label={`${label} URL`} htmlFor={id}><Input id={id} type="url" value={value} onChange={(event) => onUrl(event.target.value)} /></Field><Input aria-label={`Unggah ${label.toLowerCase()}`} type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" disabled={uploading} onChange={(event) => onFile(event.target.files?.[0])} /></div><div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">{value ? <Image src={value} alt={`Preview ${label.toLowerCase()}`} fill sizes="192px" className="object-cover" /> : <span className="px-3 text-center text-xs text-muted">Belum ada gambar</span>}</div></div>
 }

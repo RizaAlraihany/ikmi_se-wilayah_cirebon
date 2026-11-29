@@ -10,8 +10,9 @@ export const metadata = { title: 'CMS Tentang' }
 export default async function OrganizationAboutPage() {
   const actor = await requireAuth()
   await requireRoleForUser(actor, ORGANIZATION_DASHBOARD_ROLE_IDS)
-  const [initialContent, organization] = await Promise.all([
+  const [initialContent, initialExtendedContent, organization] = await Promise.all([
     webConfigQueries.getAboutContentForEditor(),
+    webConfigQueries.getAboutExtendedContentForEditor(),
     organizationQueries.getOverview(),
   ])
   const activePeriod = organization.periods.find((period) => period.status === 'ACTIVE') ?? null
@@ -24,7 +25,7 @@ export default async function OrganizationAboutPage() {
         <p className="mt-2 max-w-2xl text-sm leading-6 text-pretty text-text-secondary">Kelola narasi global halaman Tentang dan informasi kabinet pada periode aktif. Pengurus tetap bersumber dari Struktur Pengurus.</p>
       </div>
       {activePeriod ? <CabinetForm periodId={activePeriod.id} cabinet={activePeriod.cabinet} /> : <section className="border-l-2 border-warning bg-surface-alt px-4 py-3 text-sm leading-6 text-text-secondary">Belum ada periode aktif. Mulai periode dari Pengaturan sebelum mengisi kabinet.</section>}
-      <AboutContentForm initialContent={initialContent} />
+      <AboutContentForm initialContent={initialContent} initialExtendedContent={initialExtendedContent} />
     </div>
   )
 }

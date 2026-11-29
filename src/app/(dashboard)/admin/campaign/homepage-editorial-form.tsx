@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { updateHomepageContentAction, uploadHomepageImageAction } from '@/features/web-config/actions'
 import type { HomepageContentInput } from '@/features/web-config/content-contract'
+import { actionPayloadError } from '@/core/storage/action-payload'
 
 export function HomepageEditorialForm({ initialContent }: { initialContent: HomepageContentInput }) {
   const router = useRouter()
@@ -26,6 +27,8 @@ export function HomepageEditorialForm({ initialContent }: { initialContent: Home
     try {
       const data = new FormData()
       data.set('file', file)
+      const sizeError = actionPayloadError(data)
+      if (sizeError) return setMessage(sizeError)
       const result = await uploadHomepageImageAction(data)
       if (result.error || !result.url) return setMessage(result.error || 'Gambar belum dapat diunggah.')
       setContent((current) => ({ ...current, profile: { ...current.profile, imageUrl: result.url } }))
@@ -51,6 +54,11 @@ export function HomepageEditorialForm({ initialContent }: { initialContent: Home
       for (const file of Array.from(files).slice(0, available)) {
         const data = new FormData()
         data.set('file', file)
+        const sizeError = actionPayloadError(data)
+        if (sizeError) {
+          setMessage(sizeError)
+          break
+        }
         const result = await uploadHomepageImageAction(data)
         if (result.error || !result.url) {
           setMessage(result.error || 'Salah satu foto belum dapat diunggah.')

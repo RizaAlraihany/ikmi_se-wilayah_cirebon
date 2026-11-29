@@ -1,10 +1,11 @@
 import { prisma } from '@/core/database/prisma'
 import { defaultWebConfig } from './default-config'
 import { emptyPublicContactInfo, normalizePublicContactInfo, type PublicContactInfo } from './contact-contract'
-import { normalizeAboutContent, normalizeHomepageContent, normalizePageHeroesContent, type AboutContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
+import { normalizeAboutContent, normalizeAboutExtendedContent, normalizeHomepageContent, normalizePageHeroesContent, type AboutContentInput, type AboutExtendedContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
 
 export type { PublicContactInfo } from './contact-contract'
 export type { PageHeroesContentInput } from './content-contract'
+export type { AboutExtendedContentInput } from './content-contract'
 
 function parsePublicContactInfo(valueJson: string): PublicContactInfo {
   try {
@@ -71,6 +72,11 @@ export const webConfigQueries = {
     return content && typeof content === 'object' && !Array.isArray(content)
       ? content as Record<string, unknown>
       : null
+  },
+
+  async getAboutExtendedContentForEditor(): Promise<AboutExtendedContentInput> {
+    const config = await this.getWebConfigByKey('about_page_extended')
+    return normalizeAboutExtendedContent(parseJsonValue(config?.valueJson))
   },
 
   async getPublicPageHeroes(): Promise<PageHeroesContentInput> {

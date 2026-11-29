@@ -8,6 +8,7 @@ const publicPath = z.string().trim().min(1, 'Tautan wajib diisi.').max(240).refi
   'Tautan harus berupa path internal yang diawali garis miring.',
 )
 const safeImageUrl = z.string().trim().max(2048).refine(isSafeCampaignImageUrl, 'Gambar harus berupa path lokal atau URL HTTPS Cloudinary.')
+const optionalImageUrl = z.string().trim().max(2048).refine((value) => !value || isSafeCampaignImageUrl(value), 'Gambar harus berupa path lokal atau URL HTTPS Cloudinary.')
 
 export const homepageContentSchema = z.object({
   hero: z.object({
@@ -70,6 +71,20 @@ export const aboutContentSchema = z.object({
 }).strict()
 
 export type AboutContentInput = z.infer<typeof aboutContentSchema>
+
+const aboutHistoryStepSchema = z.object({
+  meta: requiredText('Label sejarah', 120),
+  title: requiredText('Judul sejarah', 160),
+}).strict()
+
+/** Editorial media and timeline copy used by the lower sections of /tentang. */
+export const aboutExtendedContentSchema = z.object({
+  cabinetImageUrl: optionalImageUrl,
+  historyImages: z.array(optionalImageUrl).length(5, 'Lima slot foto sejarah harus tersedia.'),
+  historySteps: z.array(aboutHistoryStepSchema).length(5, 'Lima langkah sejarah harus tersedia.'),
+}).strict()
+
+export type AboutExtendedContentInput = z.infer<typeof aboutExtendedContentSchema>
 
 const pageHeroSchema = z.object({
   title: requiredText('Judul', 160),
@@ -185,6 +200,51 @@ export function normalizeAboutContent(value: unknown): AboutContentInput {
       label: textValue(structureCta.label, fallback.structureCta.label),
       href: internalPathValue(structureCta.href, fallback.structureCta.href),
     },
+  }
+}
+
+export function normalizeAboutExtendedContent(value: unknown): AboutExtendedContentInput {
+  const source = objectValue(value)
+  const media = objectValue(source.media)
+  const fallback = objectValue(defaultWebConfig.about_page_extended)
+  const fallbackMedia = objectValue(fallback.media)
+  const fallbackSteps = Array.isArray(fallback.historySteps) ? fallback.historySteps : []
+  const configuredImages = Array.isArray(media.historyImages)
+    ? media.historyImages
+    : Array.isArray(source.historyImages)
+      ? source.historyImages
+      : []
+  const fallbackImages = Array.isArray(fallbackMedia.historyImages) ? fallbackMedia.historyImages : []
+  const historySteps = Array.from({ length: 5 }, (_, index) => {
+    const configured = objectValue(Array.isArray(source.historySteps) ? source.historySteps[index] : undefined)
+    const defaultStep = objectValue(fallbackSteps[index])
+    return {
+      meta: textValue(configured.meta, textValue(defaultStep.meta, `Langkah ${index + 1}`)),
+      title: textValue(configured.title, textValue(defaultStep.title, `Perjalanan IKMI ${index + 1}`)),
+    }
+  })
+
+  const historyImages = Array.from({ length: 5 }, (_, index) => {
+    const configuredImage = configuredImages[index]
+    const fallbackImage = fallbackImages[index]
+    return isSafeCampaignImageUrl(configuredImage as string)
+      ? configuredImage as string
+      : isSafeCampaignImageUrl(fallbackImage as string)
+        ? fallbackImage as string
+        : ''
+  })
+
+  const configuredCabinetImage = media.cabinetImageUrl ?? source.cabinetImageUrl
+  const fallbackCabinetImage = fallbackMedia.cabinetImageUrl
+
+  return {
+    cabinetImageUrl: isSafeCampaignImageUrl(configuredCabinetImage as string)
+      ? configuredCabinetImage as string
+      : isSafeCampaignImageUrl(fallbackCabinetImage as string)
+        ? fallbackCabinetImage as string
+        : '',
+    historyImages,
+    historySteps,
   }
 }
 

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { actionPayloadError } from '@/core/storage/action-payload'
 
 const pageHeroLabels: Record<PageHeroKey, string> = {
   kegiatan: 'Kegiatan / Agenda',
@@ -36,6 +37,8 @@ export function PageHeroesForm({ initialContent }: { initialContent: PageHeroesC
     try {
       const data = new FormData()
       data.set('file', file)
+      const sizeError = actionPayloadError(data)
+      if (sizeError) return setMessage(sizeError)
       const result = await uploadKomdigiWebImageAction(data)
       if (result.error || !result.url) {
         setMessage(result.error || 'Gambar belum dapat diunggah.')

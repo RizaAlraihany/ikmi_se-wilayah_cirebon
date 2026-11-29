@@ -12,7 +12,7 @@ import { cloudinaryFolders, storageService } from '@/core/storage/storage-servic
 import { safeActionError } from '@/core/errors/safe-action-error'
 import { CONTACT_CONFIG_KEY } from './contact-contract'
 import { isWritableWebConfigKey } from './policy'
-import { aboutContentSchema, homepageContentSchema, pageHeroesContentSchema, type AboutContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
+import { aboutContentSchema, aboutExtendedContentSchema, homepageContentSchema, pageHeroesContentSchema, type AboutContentInput, type AboutExtendedContentInput, type HomepageContentInput, type PageHeroesContentInput } from './content-contract'
 
 function revalidatePublicContact() {
   revalidatePath('/admin/cms/settings')
@@ -72,6 +72,18 @@ export async function updateAboutContentAction(input: AboutContentInput) {
     return { success: true }
   } catch (error) {
     return { error: await safeActionError(error, 'Konten Tentang belum dapat disimpan.', 'web_config.about_update') }
+  }
+}
+
+export async function updateAboutExtendedContentAction(input: AboutExtendedContentInput) {
+  try {
+    const actor = await requireAuth()
+    await rateLimit(`cms:about-extended:${actor.id}`, 30, 3600)
+    await webConfigService.updateAboutExtendedContent(aboutExtendedContentSchema.parse(input), actor)
+    revalidateAboutContent()
+    return { success: true }
+  } catch (error) {
+    return { error: await safeActionError(error, 'Media dan timeline Tentang belum dapat disimpan.', 'web_config.about_extended_update') }
   }
 }
 

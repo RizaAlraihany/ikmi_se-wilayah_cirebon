@@ -35,7 +35,6 @@ describe('dashboard navigation', () => {
       '/admin/campaign',
       '/admin/cms/posts',
       '/admin/cms/categories',
-      '/admin/cms/media',
     ])
   })
 

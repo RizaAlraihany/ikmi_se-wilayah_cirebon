@@ -11,7 +11,7 @@ export const webConfigKeyPolicy = {
   landing_cta: { classification: 'HOME_CMS', writable: true, roles: KOMDIGI_DASHBOARD_ROLE_IDS },
   page_heroes: { classification: 'HOME_CMS', writable: false, roles: KOMDIGI_DASHBOARD_ROLE_IDS },
   about_page: { classification: 'ABOUT_CMS', writable: true, roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
-  about_page_extended: { classification: 'ABOUT_CMS', writable: false },
+  about_page_extended: { classification: 'ABOUT_CMS', writable: true, roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
   [CONTACT_CONFIG_KEY]: { classification: 'CONTACT_CMS', writable: true, roles: ORGANIZATION_DASHBOARD_ROLE_IDS },
   seo_config: { classification: 'SYSTEM_INTERNAL', writable: false },
   structure_page_extended: { classification: 'LEGACY', writable: false },
