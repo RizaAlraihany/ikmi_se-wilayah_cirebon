@@ -1,5 +1,6 @@
 import { prisma } from '@/core/database/prisma'
 import { requireRegistrationReviewAccess } from './access'
+import { RegStatus } from '@prisma/client'
 
 export const registrationQueries = {
   async getPublicReceipt(registrationNumber: string) {
@@ -61,5 +62,17 @@ export const registrationQueries = {
       month: new Date(year, index, 1).toLocaleDateString('id-ID', { month: 'short' }),
       count: registrations.filter((registration) => registration.createdAt.getMonth() === index).length,
     }))
+  },
+
+  async getDashboardMetrics() {
+    await requireRegistrationReviewAccess()
+
+    const [newCount, activeCount, archivedCount] = await Promise.all([
+      prisma.registration.count({ where: { deletedAt: null, status: RegStatus.NEW } }),
+      prisma.registration.count({ where: { deletedAt: null, status: { not: RegStatus.NEW } } }),
+      prisma.registration.count({ where: { deletedAt: { not: null } } }),
+    ])
+
+    return { newCount, activeCount, archivedCount }
   },
 }

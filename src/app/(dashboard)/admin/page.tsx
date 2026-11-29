@@ -16,6 +16,8 @@ import { currentActivePeriodOrder } from '@/features/organization/period-selecti
 import { cabinetConfigKey, cabinetSchema } from '@/features/organization/cabinet'
 import { logRequestError } from '@/core/monitoring/request-error'
 import { OverviewActivityChart } from './overview-activity-chart'
+import { dashboardOverviewKpiRoles } from '@/core/authorization/dashboard-overview'
+import type { DashboardRoleId } from '@/core/auth/roles'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -40,7 +42,7 @@ const roleDashboards: Record<string, RoleDashboard> = {
   },
 }
 
-const roleGroups = {
+const roleGroups: Record<'superAdmin' | 'komdigi' | 'organization', readonly DashboardRoleId[]> = {
   superAdmin: ['super_admin'],
   komdigi: ['super_admin', 'admin_komdigi'],
   organization: ['super_admin', 'admin_organization'],
@@ -58,7 +60,7 @@ export default async function AdminDashboardPage() {
 async function renderAdminDashboardPage() {
   const actor = await requireAuth()
   const currentUser = await userQueries.getUserById(actor.id)
-  const roleId = actor.roleId
+  const roleId = actor.roleId as DashboardRoleId
   const dashboard = roleDashboards[roleId]
   const departmentLabel = currentUser?.department?.name
   const canManageSystem = roleId === 'super_admin'
@@ -69,14 +71,16 @@ async function renderAdminDashboardPage() {
     where: { status: 'ACTIVE', deletedAt: null },
     orderBy: currentActivePeriodOrder(),
   })
-  const periodMetrics = activePeriod && canAccessOrganization
-    ? await getPeriodMetrics(activePeriod.id)
-    : null
+  const [periodMetrics, activeBannerCount] = await Promise.all([
+    activePeriod && canAccessOrganization ? getPeriodMetrics(activePeriod.id) : null,
+    activePeriod && canAccessKomdigi ? getActiveBannerCount(activePeriod.id) : Promise.resolve(0),
+  ])
 
-  const [users, posts, registrations, postAnalytics, registrationAnalytics] = await Promise.all([
+  const [users, posts, registrations, registrationMetrics, postAnalytics, registrationAnalytics] = await Promise.all([
     canManageSystem ? userQueries.getPaginatedUsers(1, 1) : Promise.resolve({ meta: { total: 0 } }),
     canAccessKomdigi ? postQueries.getPaginatedPosts(1, 1) : Promise.resolve({ meta: { total: 0 } }),
     canAccessOrganization ? registrationQueries.getPaginatedRegistrations(1, 1) : Promise.resolve({ meta: { total: 0 } }),
+    canAccessOrganization ? registrationQueries.getDashboardMetrics() : Promise.resolve({ newCount: 0, activeCount: 0, archivedCount: 0 }),
     canAccessKomdigi ? postQueries.getAnalytics() : Promise.resolve(null),
     canAccessOrganization ? registrationQueries.getAnalytics() : Promise.resolve(null),
   ])
@@ -110,9 +114,9 @@ async function renderAdminDashboardPage() {
       key: 'banners',
       icon: Megaphone,
       label: 'Banner Aktif',
-      value: periodMetrics?.bannerCount ?? 0,
+      value: activeBannerCount,
       trend: 'CMS Beranda',
-      roles: roleGroups.organization,
+      roles: dashboardOverviewKpiRoles.banners,
     },
     {
       key: 'users',
@@ -123,11 +127,27 @@ async function renderAdminDashboardPage() {
       roles: roleGroups.superAdmin,
     },
     {
-      key: 'registrations',
+      key: 'registration-new',
       icon: BookOpen,
-      label: 'Pendaftar',
-      value: registrations.meta.total,
-      trend: 'Arsip',
+      label: 'Pendaftar Baru',
+      value: registrationMetrics.newCount,
+      trend: 'Status NEW',
+      roles: roleGroups.organization,
+    },
+    {
+      key: 'registration-active',
+      icon: BookOpen,
+      label: 'Pendaftar Aktif',
+      value: registrationMetrics.activeCount,
+      trend: 'Belum diarsipkan',
+      roles: roleGroups.organization,
+    },
+    {
+      key: 'registration-archived',
+      icon: BookOpen,
+      label: 'Pendaftar Diarsipkan',
+      value: registrationMetrics.archivedCount,
+      trend: 'Soft archive',
       roles: roleGroups.organization,
     },
     {
@@ -155,7 +175,9 @@ async function renderAdminDashboardPage() {
       title: 'Operasional Organisasi',
       roles: roleGroups.organization,
       items: [
-        ['Pendaftar', registrations.meta.total],
+        ['Pendaftar Baru', registrationMetrics.newCount],
+        ['Pendaftar Aktif', registrationMetrics.activeCount],
+        ['Pendaftar Diarsipkan', registrationMetrics.archivedCount],
       ],
     },
   ]
@@ -345,7 +367,7 @@ async function renderAdminDashboardPage() {
                   ? ['Publikasi', `${posts.meta.total} artikel tersedia`]
                   : null,
                 roleGroups.organization.includes(roleId) || canManageSystem
-                  ? ['Pendaftar baru', `${registrations.meta.total} data arsip`]
+                  ? ['Pendaftar baru', `${registrationMetrics.newCount} data baru`]
                   : null,
               ]
                 .filter(Boolean)
@@ -389,13 +411,12 @@ async function renderAdminDashboardPage() {
 }
 
 async function getPeriodMetrics(periodId: string) {
-  const [agendaCount, programCount, scheduledProgramCount, activeMemberCount, structureCount, bannerCount, cabinetConfig] = await Promise.all([
+  const [agendaCount, programCount, scheduledProgramCount, activeMemberCount, structureCount, cabinetConfig] = await Promise.all([
     prisma.agenda.count({ where: { periodId, deletedAt: null } }),
     prisma.program.count({ where: { periodId, deletedAt: null } }),
     prisma.program.count({ where: { periodId, deletedAt: null, plannedStart: { not: null }, plannedEnd: { not: null } } }),
     prisma.member.count({ where: { deletedAt: null, membershipStatus: 'ACTIVE_MEMBER' } }),
     prisma.structureAssignment.count({ where: { periodId, deletedAt: null } }),
-    prisma.homepageBanner.count({ where: { deletedAt: null, program: { is: { periodId, deletedAt: null } } } }),
     prisma.webConfig.findFirst({ where: { key: cabinetConfigKey(periodId), deletedAt: null }, select: { valueJson: true } }),
   ])
   let cabinetReady = false
@@ -405,7 +426,13 @@ async function getPeriodMetrics(periodId: string) {
     cabinetReady = Boolean(parsed?.success && (parsed.data.description || parsed.data.tagline))
     visionMissionReady = Boolean(parsed?.success && parsed.data.vision && parsed.data.missions.length)
   } catch { /* invalid legacy config remains incomplete */ }
-  return { agendaCount, programCount, scheduledProgramCount, activeMemberCount, structureCount, bannerCount, cabinetReady, visionMissionReady }
+  return { agendaCount, programCount, scheduledProgramCount, activeMemberCount, structureCount, cabinetReady, visionMissionReady }
+}
+
+async function getActiveBannerCount(periodId: string) {
+  return prisma.homepageBanner.count({
+    where: { deletedAt: null, program: { is: { periodId, deletedAt: null } } },
+  })
 }
 
 function PeriodSetupSummary({ periodName, metrics }: { periodName: string; metrics: Awaited<ReturnType<typeof getPeriodMetrics>> }) {
@@ -416,7 +443,6 @@ function PeriodSetupSummary({ periodName, metrics }: { periodName: string; metri
     ['Kegiatan', `${metrics.programCount}`],
     ['Sudah Dijadwalkan', `${metrics.scheduledProgramCount} / ${metrics.programCount}`],
     ['Agenda', `${metrics.agendaCount}`],
-    ['Banner Kegiatan', `${metrics.bannerCount}`],
   ]
   return <section className="border-l-2 border-primary bg-surface px-5 py-4"><p className="text-xs font-bold uppercase text-accent">Setup periode</p><h2 className="mt-1 font-heading text-xl font-extrabold text-balance text-primary">{periodName}</h2><dl className="mt-4 divide-y divide-border border-y border-border">{rows.map(([label, value]) => <div key={label} className="flex min-h-11 items-center justify-between gap-4 py-2"><dt className="text-sm text-text-secondary">{label}</dt><dd className="text-sm font-bold tabular-nums text-primary">{value}</dd></div>)}</dl></section>
 }
