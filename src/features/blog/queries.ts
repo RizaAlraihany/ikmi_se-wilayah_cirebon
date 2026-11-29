@@ -51,7 +51,7 @@ export const postQueries = {
         where,
         include: {
           author: {
-            include: { department: true }
+            select: { name: true }
           },
           category: true,
         },

@@ -46,7 +46,7 @@ export default async function AdminPostsPage({
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-white/60 bg-white/40 text-[10px] uppercase tracking-wider text-text-muted">
                     <tr>
-                      {['Judul', 'Penulis', 'Departemen', 'Status', 'Aksi'].map((head) => (
+                      {['Judul', 'Penulis', 'Kategori', 'Status', 'Aksi'].map((head) => (
                         <th key={head} className="px-4 py-3 font-semibold">{head}</th>
                       ))}
                     </tr>
@@ -56,10 +56,9 @@ export default async function AdminPostsPage({
                       <tr key={post.id}>
                         <td className="px-4 py-4">
                           <p className="font-semibold">{post.title}</p>
-                          <p className="mt-1 text-xs text-muted">{post.category?.name || '-'}</p>
                         </td>
-                        <td className="px-4 py-4 text-muted">{post.author?.name || '-'}</td>
-                        <td className="px-4 py-4 text-muted">{post.author?.department?.name || '-'}</td>
+                        <td className="px-4 py-4 text-muted">{post.authorName || post.author?.name || '-'}</td>
+                        <td className="px-4 py-4 text-muted">{post.category?.name || '-'}</td>
                         <td className="px-4 py-4"><Badge tone={post.status === 'PUBLISHED' ? 'success' : post.status === 'ARCHIVED' ? 'surface' : post.status === 'APPROVED' ? 'accent' : 'warning'}>{post.status}</Badge></td>
                         <td className="px-4 py-4 text-right">
                           <ButtonLink href={`/admin/cms/posts/${post.id}`} variant="ghost" size="icon" aria-label={`Edit ${post.title}`}>
@@ -79,7 +78,7 @@ export default async function AdminPostsPage({
                         <h3 className="font-heading font-bold">{post.title}</h3>
                         <Badge tone={post.status === 'PUBLISHED' ? 'success' : post.status === 'ARCHIVED' ? 'surface' : post.status === 'APPROVED' ? 'accent' : 'warning'}>{post.status}</Badge>
                       </div>
-                      <p className="text-sm text-muted">{post.category?.name || '-'} - {post.author?.name || '-'} - {post.author?.department?.name || '-'}</p>
+                      <p className="text-sm text-muted">{post.authorName || post.author?.name || '-'} · {post.category?.name || '-'}</p>
                       <ButtonLink href={`/admin/cms/posts/${post.id}`} variant="secondary" size="sm">
                         <Edit className="h-4 w-4" aria-hidden="true" />
                         Edit

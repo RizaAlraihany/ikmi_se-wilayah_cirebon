@@ -50,7 +50,7 @@ function getInitials(name: string) {
 
 export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost; relatedPosts: PublishedPost[] }) {
   const dateStr = formatDate(post.publishedAt)
-  const displayAuthor = post.authorName || post.author.name
+  const displayAuthor = post.authorName || 'Komdigi'
   const authorPosition = post.author.position?.name ?? 'Kontributor IKMI'
   const canonicalPath = publicationPath(post.slug)
   const excerpt = getPublicationExcerpt(post.excerpt, post.content, post.title)

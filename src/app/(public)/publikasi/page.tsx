@@ -9,12 +9,12 @@ import { webConfigQueries } from "@/features/web-config/queries";
 export const metadata = {
   title: "Publikasi dan Ruang Gagasan",
   description:
-    "Kumpulan opini, kajian, berita, dan pemikiran dari anggota IKMI Cirebon.",
+    "Kumpulan opini, kajian, berita, dan pemikiran dari berbagai kontributor IKMI Cirebon.",
   alternates: { canonical: `${siteUrl}/publikasi` },
   openGraph: {
     title: "Publikasi dan Ruang Gagasan IKMI Cirebon",
     description:
-      "Kumpulan opini, kajian, berita, dan pemikiran dari anggota IKMI Cirebon.",
+      "Kumpulan opini, kajian, berita, dan pemikiran dari berbagai kontributor IKMI Cirebon.",
     url: `${siteUrl}/publikasi`,
     type: "website",
   },
@@ -42,7 +42,7 @@ export default async function BlogPage({
     thumbnailUrl: post.thumbnailUrl,
     publishedAt: post.publishedAt,
     author: {
-      name: post.authorName || post.author.name,
+      name: post.authorName || 'Komdigi',
       position: post.author.position?.name ?? null,
     },
     category: {
