@@ -244,7 +244,7 @@ export async function submitKaryaTulisAction(formData: FormData) {
     // Count valid new-submit attempts only, and never include raw IP or client
     // session values in rate-limit keys that may appear in diagnostic logs.
     const headerList = await headers()
-    const clientIp = readClientIp(headerList.get('x-forwarded-for'), headerList.get('x-real-ip'))
+    const clientIp = readClientIp(headerList?.get('x-forwarded-for') ?? null, headerList?.get('x-real-ip') ?? null)
     const limit = writingSubmissionRateLimit()
     const ipFingerprint = createHmac('sha256', env.AUTH_SECRET).update(clientIp).digest('hex')
     const sessionFingerprint = createHmac('sha256', env.AUTH_SECRET).update(rawSubmissionSignal).digest('hex')
