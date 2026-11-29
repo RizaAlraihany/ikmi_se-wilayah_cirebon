@@ -261,7 +261,7 @@ export async function submitKaryaTulisAction(formData: FormData) {
 
     try {
       const result = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`kirim-tulisan:${submissionToken}`}))`
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kirim-tulisan:${submissionToken}`}))`
         const existing = await tx.karyaTulis.findUnique({
           where: { idempotencyKey: submissionToken },
           select: { id: true, submissionNumber: true },
@@ -269,7 +269,7 @@ export async function submitKaryaTulisAction(formData: FormData) {
         if (existing) return { submission: existing, alreadySubmitted: true }
 
         const prefix = submissionPrefix()
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
         const latest = await tx.karyaTulis.findFirst({ where: { submissionNumber: { startsWith: `${prefix}-` } }, orderBy: { submissionNumber: 'desc' }, select: { submissionNumber: true } })
         const submission = await tx.karyaTulis.create({
           data: {

@@ -24,8 +24,8 @@ export const registrationService = {
     const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date())
     const prefix = `REG-${year}-`
     const { registration, created } = await prisma.$transaction(async (tx: TxClient) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration-token:${submitTokenHash}`}))`
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration-token:${submitTokenHash}`}))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
       const existing = await tx.registration.findUnique({ where: { submitTokenHash } })
       if (existing) return { registration: existing, created: false }
       const numbers = await tx.registration.findMany({ where: { registrationNumber: { startsWith: prefix } }, select: { registrationNumber: true } })
@@ -68,7 +68,7 @@ export const registrationService = {
     if (!isOrganizationAdminRole(actor.roleId) && !isSuperAdminRole(actor.roleId)) throw new ForbiddenError('Pendaftaran hanya dapat diproses Admin Organisasi.')
     let shouldSendInvite = false
     const updated = await prisma.$transaction(async (tx: TxClient) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration:${id}`}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration:${id}`}))`
     const registration = await tx.registration.findFirst({ where: { id, deletedAt: null } })
     if (!registration || registration.deletedAt) throw new NotFoundError('Pendaftaran tidak ditemukan.')
 
@@ -137,7 +137,7 @@ export const registrationService = {
     if (!isOrganizationAdminRole(actor.roleId) && !isSuperAdminRole(actor.roleId)) throw new ForbiddenError('Pendaftaran hanya dapat diproses Admin Organisasi.')
 
     return prisma.$transaction(async (tx: TxClient) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration:${id}`}))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration:${id}`}))`
       const registration = await tx.registration.findFirst({ where: { id, deletedAt: null } })
       if (!registration) throw new NotFoundError('Pendaftaran tidak ditemukan.')
       if (registration.status === RegStatus.NEW) throw new ValidationError('Pendaftaran baru harus ditinjau sebelum diarsipkan.')

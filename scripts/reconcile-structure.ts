@@ -67,7 +67,7 @@ async function main() {
   if (!actorId) throw new Error('Apply requires STRUCTURE_RECONCILIATION_SUPER_ADMIN_ID.')
 
   await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('structure:reconciliation'))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('structure:reconciliation'))`
     await tx.$executeRaw`LOCK TABLE members, structure_assignments IN SHARE ROW EXCLUSIVE MODE`
     const actor = await tx.user.findFirst({ where: { id: actorId }, select: { roleId: true, isActive: true, deletedAt: true } })
     assertActiveSuperAdmin(actor)

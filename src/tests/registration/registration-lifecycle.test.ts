@@ -16,7 +16,7 @@ beforeEach(() => {
 it('serializes reviews before reading status and treats duplicate acceptance as idempotent', async () => {
   prismaMock.registration.findFirst.mockResolvedValue({ ...applicant, status: 'ACTIVE_MEMBER' } as never)
   await expect(registrationService.updateStatus(applicant.id, 'ACTIVE_MEMBER', 'dev-admin')).resolves.toMatchObject({ status: 'ACTIVE_MEMBER' })
-  expect(prismaMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaMock.registration.findFirst.mock.invocationCallOrder[0])
+  expect(prismaMock.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaMock.registration.findFirst.mock.invocationCallOrder[0])
   expect(prismaMock.registration.update).not.toHaveBeenCalled()
   expect(prismaMock.member.upsert).not.toHaveBeenCalled()
 })

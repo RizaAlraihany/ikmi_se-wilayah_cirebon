@@ -60,7 +60,7 @@ export async function startNewPeriodAction(input: StartNewPeriodInput) {
     const data = startNewPeriodSchema.parse(input)
 
     const period = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
 
       const duplicate = await tx.period.findFirst({
         where: { name: data.name, deletedAt: null },
@@ -114,7 +114,7 @@ export async function createPeriodAction(input: PeriodInput) {
     const data = periodSchema.parse(input)
 
     const period = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
       if (data.status === 'ACTIVE') {
         await tx.period.updateMany({
           where: { status: 'ACTIVE', deletedAt: null },
@@ -144,7 +144,7 @@ export async function updatePeriodAction(id: string, input: PeriodInput) {
     if (!current) return { error: 'Periode tidak ditemukan.' }
 
     const period = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('organization:current-period'))`
       if (data.status === 'ACTIVE') {
         await tx.period.updateMany({
           where: { id: { not: id }, status: 'ACTIVE', deletedAt: null },
