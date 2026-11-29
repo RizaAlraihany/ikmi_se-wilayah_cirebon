@@ -14,6 +14,15 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
+// The application keeps one Prisma client in the process-global singleton so
+// production requests can reuse the pool. Jest runs many suites in one
+// process, so explicitly close that pool after each test environment; without
+// this teardown the full suite needs --forceExit and can hide open handles.
+afterAll(async () => {
+  const { prisma } = await import('@/core/database/prisma')
+  await prisma.$disconnect()
+})
+
 jest.mock('next-auth', () => {
   class AuthError extends Error {
     type = 'AuthError'
