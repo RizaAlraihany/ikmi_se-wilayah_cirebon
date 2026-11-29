@@ -1,5 +1,6 @@
 .git
 .codex
+.agents
 .vercel
 node_modules
 .next
@@ -8,7 +9,13 @@ node_modules
 .vscode
 coverage
 *.log
+docs
 .env
 .env.*
 !.env.example
-docs
+.db-bridge-server.cjs
+.db-migration-bridge.html
+.neon-target-connection.txt
+.neon-target-direct.txt
+.vercel-source.env
+scripts/.private-db-transfer.cjs
