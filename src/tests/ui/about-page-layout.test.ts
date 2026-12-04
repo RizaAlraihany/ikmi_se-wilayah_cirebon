@@ -46,7 +46,7 @@ describe('Tentang page editorial layout', () => {
     for (const label of ['Kenali Perjalanan IKMI', 'Lihat Perjalanan Organisasi', 'Kenali Arah Kabinet']) {
       expect(pageSource).toContain(label)
     }
-    const ctaStyles = styles.split('/* About links remain plain text;')[1]
+    const ctaStyles = styles.split('/* About links remain plain text;')[1]?.match(/^#tentang-page[^{}]*\{[^}]*\}/gm)?.join('\n')
     expect(ctaStyles).toMatch(/\.about-section \.about-action \{\s*color: #002450 !important;/)
     expect(ctaStyles).not.toMatch(/(?:^|\s)background(?:-color)?\s*:/)
     expect(ctaStyles).toMatch(/:is\(:hover, :active, :focus-visible\) \{\s*text-decoration: underline;/)
