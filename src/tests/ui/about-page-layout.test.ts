@@ -42,6 +42,16 @@ describe('Tentang page editorial layout', () => {
     ).toHaveLength(5)
   })
 
+  it('uses contrasting text without a CTA background in the About sections', () => {
+    for (const label of ['Kenali Perjalanan IKMI', 'Lihat Perjalanan Organisasi', 'Kenali Arah Kabinet']) {
+      expect(pageSource).toContain(label)
+    }
+    const ctaStyles = styles.split('/* About links remain plain text;')[1]
+    expect(ctaStyles).toMatch(/\.about-section \.about-action \{\s*color: #002450 !important;/)
+    expect(ctaStyles).not.toMatch(/(?:^|\s)background(?:-color)?\s*:/)
+    expect(ctaStyles).toMatch(/:is\(:hover, :active, :focus-visible\) \{\s*text-decoration: underline;/)
+  })
+
   it('uses blue liquid glass for the closing structure CTA panel', () => {
     expect(styles).toContain('.about-closing::before')
     expect(styles).toContain('var(--glass-bg-brand)')

@@ -79,3 +79,14 @@ export async function archiveHomepageBanner(id: string) {
     return { success: false as const, error: await safeActionError(error) }
   }
 }
+
+export async function finishHomepageBanner(id: string, formData: FormData) {
+  try {
+    const actorId = await currentActorId()
+    await homepageBannerService.finish(id, optionalString(formData.get('slug')), parseJakartaCampaignDatetime(formData.get('endAt')), actorId)
+    revalidateCampaignRoutes()
+    return { success: true as const }
+  } catch (error) {
+    return { success: false as const, error: await safeActionError(error) }
+  }
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import {
@@ -62,6 +62,17 @@ function isActivePath(pathname: string, href: string) {
   return pathname === routeHref || pathname.startsWith(`${routeHref}/`)
 }
 
+function DashboardNavPending() {
+  const { pending } = useLinkStatus()
+  if (!pending) return null
+
+  return (
+    <span role="status" className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent motion-safe:animate-pulse">
+      <span className="sr-only">Memuat menu...</span>
+    </span>
+  )
+}
+
 function DesktopNavItem({ item }: { item: DashboardNavItem }) {
   const pathname = usePathname()
   const Icon = icons[item.icon]
@@ -83,6 +94,7 @@ function DesktopNavItem({ item }: { item: DashboardNavItem }) {
     >
       <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-accent' : 'text-current')} aria-hidden="true" />
       <span>{item.label}</span>
+      <DashboardNavPending />
     </Link>
   )
 }
@@ -99,12 +111,13 @@ function DrawerNavItem({ item, onNavigate }: { item: DashboardNavItem; onNavigat
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold transition',
+        'relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold transition',
         active ? 'ikmi-liquid-blue' : 'text-primary hover:bg-surface-alt',
       )}
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
       {item.label}
+      <DashboardNavPending />
     </Link>
   )
 }
@@ -120,7 +133,7 @@ function BottomNavItem({ item }: { item: DashboardNavItem }) {
       prefetch={false}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-md px-2 py-2 text-[11px] font-bold transition',
+        'group relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-md px-2 py-2 text-[11px] font-bold transition',
         active ? 'text-primary' : 'text-primary/62 hover:bg-primary/5 hover:text-accent',
       )}
     >
@@ -133,6 +146,7 @@ function BottomNavItem({ item }: { item: DashboardNavItem }) {
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
       <span className="max-w-full truncate leading-none">{item.label}</span>
+      <DashboardNavPending />
     </Link>
   )
 }

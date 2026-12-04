@@ -10,9 +10,10 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { archiveHomepageBanner, createHomepageBanner, updateHomepageBanner } from '@/features/homepage-banner/actions'
-import { formatJakartaCampaignDatetime } from '@/features/homepage-banner/domain'
+import { CAMPAIGN_NEWS_CTA, campaignPublicationSlug, formatJakartaCampaignDatetime, uniqueLinkedCampaignNews } from '@/features/homepage-banner/domain'
 import { uploadKomdigiWebImageAction } from '@/features/web-config/actions'
 import { actionPayloadError } from '@/core/storage/action-payload'
+import { preparePublicationImage, PublicationImageError } from '@/core/storage/publication-image-client'
 
 type BannerFormData = {
   id: string
@@ -36,18 +37,32 @@ type ProgramOption = { id: string; name: string }
 interface Props {
   banner?: BannerFormData
   programs: ProgramOption[]
-  publications: { id: string; title: string; slug: string }[]
+  publications: { id: string; title: string; slug: string; programId?: string | null; agendaProgramId?: string | null }[]
 }
 
 export function BannerForm({ banner, programs, publications }: Props) {
   const router = useRouter()
+  const [phase, setPhase] = useState<BannerFormData['phase']>(banner?.phase || 'BEFORE')
+  const [endAt, setEndAt] = useState(formatJakartaCampaignDatetime(banner?.endAt))
+  const [afterSlug, setAfterSlug] = useState<string | null>(
+    banner?.phase === 'AFTER' ? campaignPublicationSlug(banner.ctaUrl) : null,
+  )
+  const mayMarkFinished = banner?.phase === 'PRA' || banner?.phase === 'AFTER'
+  const isFinished = phase === 'AFTER'
+  const linkedNews = uniqueLinkedCampaignNews(publications, banner?.programId)
+  const suggestedSlug = afterSlug ?? linkedNews?.slug ?? ''
+  const selectedNews = publications.find((post) => post.slug === suggestedSlug)
+  function changePhase(next: BannerFormData['phase']) {
+    if (next === 'AFTER' && endAt && endAt < formatJakartaCampaignDatetime(new Date())) setEndAt('')
+    setPhase(next)
+  }
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [desktopImage, setDesktopImage] = useState(banner?.desktopImage || '')
   const [mobileImage, setMobileImage] = useState(banner?.mobileImage || '')
-  const [ctaUrl, setCtaUrl] = useState(banner?.ctaUrl || '')
-  const [ctaLabel, setCtaLabel] = useState(banner?.ctaLabel || '')
+  const [ctaUrl, setCtaUrl] = useState(banner?.phase === 'AFTER' ? '' : banner?.ctaUrl || '')
+  const [ctaLabel, setCtaLabel] = useState(banner?.phase === 'AFTER' ? '' : banner?.ctaLabel || '')
   const [programCtaGenerated, setProgramCtaGenerated] = useState(false)
 
   async function uploadImage(file: File | undefined, target: 'desktop' | 'mobile') {
@@ -55,15 +70,12 @@ export function BannerForm({ banner, programs, publications }: Props) {
     setLoading(true)
     setError(null)
     try {
-      const data = new FormData()
-      data.set('file', file)
-      const sizeError = actionPayloadError(data)
-      if (sizeError) { setError(sizeError); return }
+      const data = await preparePublicationImage(file)
       const result = await uploadKomdigiWebImageAction(data)
       if (result.url) (target === 'desktop' ? setDesktopImage : setMobileImage)(result.url)
       else setError(result.error || 'Gambar belum dapat diunggah.')
-    } catch {
-      setError('Gambar belum dapat diunggah. Silakan coba lagi.')
+    } catch (error) {
+      setError(error instanceof PublicationImageError ? error.message : 'Gambar belum dapat diunggah. Silakan coba lagi.')
     } finally {
       setLoading(false)
     }
@@ -105,44 +117,62 @@ export function BannerForm({ banner, programs, publications }: Props) {
         {error ? <Alert tone="danger" title="Perubahan belum tersimpan">{error}</Alert> : null}
 
         <section className="border-t border-border pt-6" aria-labelledby="campaign-content-heading">
-          <h2 id="campaign-content-heading" className="font-heading text-xl font-extrabold text-primary">Konten campaign</h2>
-          <p className="mt-1 text-sm leading-6 text-text-secondary">Judul internal hanya terlihat oleh admin. Headline dan teks pendukung tampil di homepage.</p>
+          <h2 id="campaign-content-heading" className="font-heading text-xl font-extrabold text-primary">{phase === 'BEFORE' ? '1. Pengumuman Coming Soon' : phase === 'PRA' ? '2. Materi acara Sedang Berjalan' : phase === 'AFTER' ? '3. Tandai acara Selesai' : 'Konten campaign'}</h2>
+          <p className="mt-1 text-sm leading-6 text-text-secondary">{isFinished ? 'Judul, teks, dan gambar tetap memakai banner acara ini.' : phase === 'BEFORE' ? 'Unggah materi pengumuman dan tautan pendaftaran atau informasi sebelum acara dimulai.' : 'Unggah materi acara yang sedang berlangsung. Materi ini akan dipakai lagi setelah acara selesai.'}</p>
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <Field label="Judul internal" htmlFor="internalTitle" required>
-              <Input id="internalTitle" name="internalTitle" required minLength={3} maxLength={120} defaultValue={banner?.internalTitle} placeholder="Contoh: Pra-PRABUMI Agustus" />
+              <Input id="internalTitle" name="internalTitle" required minLength={3} maxLength={120} readOnly={isFinished} defaultValue={banner?.internalTitle} placeholder="Contoh: Pra-PRABUMI Agustus" />
             </Field>
             <Field label="Fase campaign" htmlFor="phase" required>
-              <Select id="phase" name="phase" required defaultValue={banner?.phase || 'BEFORE'}>
+              <Select id="phase" name="phase" required value={phase} onChange={(event) => changePhase(event.target.value as BannerFormData['phase'])}>
                 {banner?.phase === 'GENERAL' ? <option value="GENERAL">Umum (arsip lama)</option> : null}
-                <option value="BEFORE">Coming Soon</option>
-                <option value="PRA">Banner utama</option>
-                <option value="AFTER">Berita acara</option>
+                {!banner || banner.phase === 'BEFORE' || banner.phase === 'GENERAL' ? <option value="BEFORE">Coming Soon</option> : null}
+                {!banner || mayMarkFinished || banner.phase === 'GENERAL' ? <option value="PRA">Sedang Berjalan</option> : null}
+                {mayMarkFinished ? <option value="AFTER">Selesai</option> : null}
               </Select>
             </Field>
-            <Field label="Headline" htmlFor="headline" required className="md:col-span-2">
-              <Input id="headline" name="headline" required minLength={3} maxLength={160} defaultValue={banner?.headline} placeholder="Pesan utama yang singkat dan jelas" />
+            <Field label={phase === 'BEFORE' ? 'Headline pengumuman' : 'Headline acara'} htmlFor="headline" required className="md:col-span-2">
+              <Input id="headline" name="headline" required minLength={3} maxLength={160} readOnly={isFinished} defaultValue={banner?.headline} placeholder="Pesan utama yang singkat dan jelas" />
             </Field>
             <Field label="Teks pendukung" htmlFor="supportingText" description="Opsional, maksimal 320 karakter." className="md:col-span-2">
-              <Textarea id="supportingText" name="supportingText" maxLength={320} defaultValue={banner?.supportingText || ''} rows={4} />
+              <Textarea id="supportingText" name="supportingText" maxLength={320} readOnly={isFinished} defaultValue={banner?.supportingText || ''} rows={4} />
             </Field>
           </div>
         </section>
 
         <section className="border-t border-border pt-6" aria-labelledby="campaign-image-heading">
-          <h2 id="campaign-image-heading" className="font-heading text-xl font-extrabold text-primary">Gambar responsif</h2>
+          <h2 id="campaign-image-heading" className="font-heading text-xl font-extrabold text-primary">{isFinished ? 'Gambar acara yang sudah tersimpan' : phase === 'BEFORE' ? 'Gambar pengumuman' : 'Gambar banner acara'}</h2>
           <p className="mt-1 text-sm leading-6 text-text-secondary">Gunakan URL HTTPS Cloudinary. Gambar mobile terpisah mencegah crop utama terpotong pada layar 360–430px.</p>
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <Field label="Gambar desktop" htmlFor="desktopImage" required description="Disarankan rasio lebar 16:8.">
-              <Input id="desktopImage" name="desktopImage" type="text" inputMode="url" required maxLength={2048} value={desktopImage} onChange={(event) => setDesktopImage(event.target.value)} placeholder="https://res.cloudinary.com/..." />
-              <Input aria-label="Unggah gambar desktop" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" disabled={loading} onChange={(event) => void uploadImage(event.target.files?.[0], 'desktop')} />
+              <Input id="desktopImage" name="desktopImage" type="text" inputMode="url" required maxLength={2048} readOnly={isFinished} value={desktopImage} onChange={(event) => setDesktopImage(event.target.value)} placeholder="https://res.cloudinary.com/..." />
+              <Input aria-label="Unggah gambar desktop" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" hidden={isFinished} disabled={loading || isFinished} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void uploadImage(file, 'desktop') }} />
             </Field>
             <Field label="Gambar mobile (opsional)" htmlFor="mobileImage" description="Disarankan rasio potret 4:5. Jika kosong, gambar desktop akan dipakai dengan crop responsif di layar mobile.">
-              <Input id="mobileImage" name="mobileImage" type="text" inputMode="url" maxLength={2048} value={mobileImage} onChange={(event) => setMobileImage(event.target.value)} placeholder="Kosongkan untuk memakai gambar desktop" />
-              <Input aria-label="Unggah gambar mobile" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" disabled={loading} onChange={(event) => void uploadImage(event.target.files?.[0], 'mobile')} />
+              <Input id="mobileImage" name="mobileImage" type="text" inputMode="url" maxLength={2048} readOnly={isFinished} value={mobileImage} onChange={(event) => setMobileImage(event.target.value)} placeholder="Kosongkan untuk memakai gambar desktop" />
+              <Input aria-label="Unggah gambar mobile" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" hidden={isFinished} disabled={loading || isFinished} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void uploadImage(file, 'mobile') }} />
             </Field>
           </div>
         </section>
 
+        {isFinished ? (
+          <section className="border-t border-border pt-6" aria-labelledby="campaign-news-heading">
+            <h2 id="campaign-news-heading" className="font-heading text-xl font-extrabold text-primary">Berita acara dan CTA</h2>
+            <p className="mt-1 text-sm leading-6 text-text-secondary">Beranda memberi label Selesai pada banner yang sama. Tautan dibuat dari berita yang telah terbit; URL tidak perlu diketik.</p>
+            <input type="hidden" name="programId" value={banner?.programId || ''} />
+            <input type="hidden" name="ctaUrl" value={selectedNews ? '/publikasi/' + selectedNews.slug : ''} />
+            <input type="hidden" name="ctaLabel" value={selectedNews ? CAMPAIGN_NEWS_CTA : ''} />
+            <div className="mt-5">
+              <Field label="Berita acara terbit" htmlFor="afterPublication" description={linkedNews && afterSlug === null ? 'Berita dipilih otomatis karena hanya ada satu berita terbit yang terhubung ke program ini.' : 'Jika ada beberapa berita atau program belum ditautkan, pilih berita yang tepat.'}>
+                <Select id="afterPublication" value={selectedNews?.slug || ''} onChange={(event) => setAfterSlug(event.target.value)}>
+                  <option value="">Pilih berita acara</option>
+                  {publications.map((post) => <option key={post.id} value={post.slug}>{post.title}</option>)}
+                </Select>
+              </Field>
+              {selectedNews ? <p className="mt-2 text-sm text-text-secondary">{CAMPAIGN_NEWS_CTA}: /publikasi/{selectedNews.slug}</p> : <p className="mt-2 text-sm text-text-secondary">Jika belum ada berita, simpan sebagai Draft dulu. Banner Selesai tidak dapat ditayangkan tanpa berita terbit.</p>}
+            </div>
+          </section>
+        ) : (
         <section className="border-t border-border pt-6" aria-labelledby="campaign-action-heading">
           <h2 id="campaign-action-heading" className="font-heading text-xl font-extrabold text-primary">Tautan dan Program</h2>
           <p className="mt-1 text-sm leading-6 text-text-secondary">CTA bersifat opsional, tetapi label dan URL harus diisi bersama.</p>
@@ -152,12 +182,6 @@ export function BannerForm({ banner, programs, publications }: Props) {
             </Field>
             <Field label="URL CTA" htmlFor="ctaUrl" description="Untuk setelah kegiatan, pilih publikasi yang sudah terbit.">
               <Input id="ctaUrl" name="ctaUrl" type="text" inputMode="url" maxLength={2048} value={ctaUrl} onChange={(event) => { setCtaUrl(event.target.value); setProgramCtaGenerated(false) }} placeholder="/publikasi/berita-acara" />
-            </Field>
-            <Field label="Publikasi tujuan" htmlFor="publicationSlug">
-              <Select id="publicationSlug" value={publications.some((post) => `/publikasi/${post.slug}` === ctaUrl) ? ctaUrl : ''} onChange={(event) => { setCtaUrl(event.target.value); if (event.target.value) setCtaLabel('Baca Berita Acara'); setProgramCtaGenerated(false) }}>
-                <option value="">Pilih publikasi</option>
-                {publications.map((post) => <option key={post.id} value={`/publikasi/${post.slug}`}>{post.title}</option>)}
-              </Select>
             </Field>
             <Field label="Program terkait" htmlFor="programId" description="Hanya Program PUBLIC dengan campaign diaktifkan yang dapat dipilih." className="md:col-span-2">
               <Select id="programId" name="programId" defaultValue={banner?.programId || ''} onChange={(event) => {
@@ -178,6 +202,7 @@ export function BannerForm({ banner, programs, publications }: Props) {
             </Field>
           </div>
         </section>
+        )}
 
         <section className="border-t border-border pt-6" aria-labelledby="campaign-schedule-heading">
           <h2 id="campaign-schedule-heading" className="font-heading text-xl font-extrabold text-primary">Publikasi dan jadwal</h2>
@@ -198,7 +223,7 @@ export function BannerForm({ banner, programs, publications }: Props) {
               <Input id="startAt" name="startAt" type="datetime-local" defaultValue={formatJakartaCampaignDatetime(banner?.startAt)} />
             </Field>
             <Field label="Selesai tampil" htmlFor="endAt" description="Opsional; harus setelah waktu mulai.">
-              <Input id="endAt" name="endAt" type="datetime-local" defaultValue={formatJakartaCampaignDatetime(banner?.endAt)} />
+              <Input id="endAt" name="endAt" type="datetime-local" value={endAt} onChange={(event) => setEndAt(event.target.value)} />
             </Field>
           </div>
         </section>

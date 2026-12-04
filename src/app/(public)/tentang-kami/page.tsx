@@ -11,6 +11,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 
+import { cabinetConfigKey, resolveCabinetDirection } from '@/features/organization/cabinet';
 import { siteUrl } from "@/core/seo/site";
 import { getActivePublicStructure } from "@/features/public/public-structure";
 import { webConfigQueries } from "@/features/web-config/queries";
@@ -26,15 +27,6 @@ const DEFAULT_CABINET = {
   name: "Kabinet IKMI",
   period: "2026–2027",
   tagline: "Memayu Ing Jagat",
-  vision:
-    "Mewujudkan organisasi mahasiswa kedaerahan yang berperan sebagai ruang pengembangan intelektual, penguatan identitas daerah, serta penggerak kesadaran kritis dan kontribusi nyata bagi kemajuan daerah.",
-  missions: [
-    "Mengembangkan kapasitas intelektual mahasiswa melalui kegiatan diskusi, kajian ilmiah, pelatihan, dan riset yang berpijak pada persoalan daerah.",
-    "Menumbuhkan kesadaran historis, sosial, dan kultural terhadap daerah sebagai bagian dari identitas dan tanggung jawab mahasiswa.",
-    "Mendorong sikap kritis, progresif, dan solutif dalam merespons isu-isu daerah, nasional, maupun global.",
-    "Menjadi wadah konsolidasi mahasiswa daerah untuk membangun jejaring intelektual, sosial, dan advokasi kebijakan yang berpihak pada kepentingan masyarakat daerah.",
-    "Mengimplementasikan nilai keilmuan dan pengabdian melalui program pengabdian masyarakat berbasis kebutuhan dan potensi daerah.",
-  ],
 } as const;
 
 const MISSION_META = [
@@ -146,35 +138,6 @@ function readString(
   return null;
 }
 
-function readStringArray(
-  record: UnknownRecord | null,
-  keys: string[],
-): string[] | null {
-  if (!record) return null;
-
-  for (const key of keys) {
-    const value = record[key];
-    if (!Array.isArray(value)) continue;
-
-    const result = value
-      .map((item) => {
-        if (typeof item === "string") return item.trim();
-
-        return readString(asRecord(item), [
-          "description",
-          "text",
-          "content",
-          "value",
-        ]);
-      })
-      .filter((item): item is string => Boolean(item));
-
-    if (result.length > 0) return result;
-  }
-
-  return null;
-}
-
 function readMediaUrl(
   record: UnknownRecord | null,
   keys: string[],
@@ -258,17 +221,7 @@ function normalizeCabinet(
       readMediaUrl(fallbackRecord, ["logoUrl", "logo"]) ??
       null,
 
-    vision:
-      readString(cabinetRecord, ["vision", "visi"]) ??
-      readString(periodRecord, ["vision", "visi", "cabinetVision"]) ??
-      readString(fallbackRecord, ["vision", "visi"]) ??
-      DEFAULT_CABINET.vision,
-
-    missions: readStringArray(cabinetRecord, ["missions", "misi"]) ??
-      readStringArray(periodRecord, ["missions", "misi", "cabinetMissions"]) ??
-      readStringArray(fallbackRecord, ["missions", "misi"]) ?? [
-        ...DEFAULT_CABINET.missions,
-      ],
+    ...resolveCabinetDirection(cabinetRecord, periodRecord, fallbackRecord),
   };
 }
 
@@ -499,7 +452,7 @@ export default async function TentangPage() {
     aboutRecord?.fallbackCabinet,
   ) as CabinetFallback | null;
 
-  const periodCabinet = period ? asRecord(webConfig[`cabinet:${period.id}`]) : null;
+  const periodCabinet = period ? asRecord(webConfig[cabinetConfigKey(period.id)]) : null;
   const cabinet = normalizeCabinet(period ? { ...period, cabinet: periodCabinet } : null, fallbackCabinet);
 
   const heroImage = aboutContent.hero.imageUrl;

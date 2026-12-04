@@ -5941,6 +5941,17 @@ textarea:focus-visible {
   transition: transform var(--motion-slow) var(--ease-standard);
 }
 
+
+.structure-unit-photo--logo {
+  background: #0b3b80;
+}
+
+.structure-unit-photo--logo .structure-unit-image {
+  object-fit: contain;
+  object-position: center;
+  padding: 0.4rem;
+}
+
 .structure-unit-card:hover .structure-unit-image {
   transform: scale(1.018);
 }
@@ -12282,7 +12293,7 @@ textarea:focus-visible {
     gap: 0.85rem;
   }
 
-  /* Mobile FAQ styling: max 1 line headline, max 2 line subhead, max 1 line question */
+  /* Keep the FAQ compact on phones without truncating questions. */
   .hm-faq-header-rubric {
     margin-bottom: 1.75rem;
     padding-inline: 0.5rem;
@@ -12312,29 +12323,36 @@ textarea:focus-visible {
     padding: 0.95rem 0;
   }
   .hm-faq-rubric-item summary {
-    align-items: center;
+    align-items: flex-start;
     gap: 0.625rem;
   }
   .hm-faq-q-inline {
     min-width: 0;
     flex: 1;
-    overflow: hidden;
     gap: 0.55rem;
-    align-items: center;
+    align-items: baseline;
   }
   .hm-faq-rubric-num {
     font-size: 1rem;
   }
   .hm-faq-q-text {
     display: block;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 0.875rem;
-    line-height: 1.35;
+    line-height: 1.45;
+  }
+  .hm-faq-rubric-item[open] .hm-faq-q-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
   }
   .hm-faq-chevron {
-    margin-top: 0;
+    flex-shrink: 0;
+    margin-top: 0.15rem;
     width: 1rem;
     height: 1rem;
   }
@@ -14568,4 +14586,174 @@ textarea:focus-visible {
   hyphens: auto;
   margin-top: 1.25rem;
   margin-bottom: 1.25rem;
+}
+
+/* Keep the home hero and its shortcuts readable on touch screens. */
+@media (max-width: 767px) {
+  #view-beranda .home-hero-content {
+    gap: 1rem;
+    padding-block: 1.5rem 1.25rem;
+  }
+
+  #view-beranda .home-hero h1 {
+    font-size: clamp(1.85rem, 8vw, 2.5rem) !important;
+    overflow-wrap: anywhere;
+  }
+
+  #view-beranda .home-hero-description {
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  #view-beranda .home-hero-actions {
+    gap: 0.45rem 0.75rem;
+    margin-top: 1rem;
+  }
+
+  #view-beranda :is(.home-hero-primary, .home-hero-secondary) {
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.55rem 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  #view-beranda :is(.home-hero-primary, .home-hero-secondary) svg {
+    flex-shrink: 0;
+  }
+
+  #view-beranda .home-hero-media-wrapper {
+    margin-block: 0;
+    max-width: 100%;
+  }
+
+  #view-beranda .home-hero-mobile-controls button {
+    width: 44px;
+    height: 44px;
+  }
+
+  #view-beranda .home-hero-floating-badges {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+    pointer-events: auto;
+  }
+
+  #view-beranda .home-hero-floating-badges .home-hero-badge {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.5rem 0.25rem;
+    border-radius: 0.7rem;
+    background: rgb(255 255 255 / 13%);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  #view-beranda .home-hero-badge-label {
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #view-beranda :is(.home-hero-badge-desc, .home-hero-badge-arrow) {
+    display: none;
+  }
+
+  #view-beranda .hm-split-grid {
+    gap: 1.5rem;
+  }
+
+  #view-beranda .hm-program-media {
+    aspect-ratio: 2 / 1;
+    min-height: 0;
+  }
+
+  #view-beranda .hm-program-media--portrait {
+    aspect-ratio: 4 / 5;
+    max-height: 27rem;
+  }
+
+  #view-beranda :is(.hm-agenda-body, .hm-program-body, .hm-pub-opini-body) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #view-beranda .hm-faq-header-rubric h2 {
+    white-space: normal;
+    text-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Compact overview cards for the Super Admin home on phones only. */
+@media (max-width: 639px) {
+  .dashboard-super-admin-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+    border: 0;
+    background: transparent;
+  }
+
+  .dashboard-super-admin-kpis > article {
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    padding: 0.5rem 0.375rem;
+    border: 1px solid var(--border);
+    border-radius: 0.65rem;
+    background: var(--surface);
+  }
+
+  .dashboard-super-admin-kpis > article > span {
+    width: 1.625rem;
+    height: 1.625rem;
+  }
+
+  .dashboard-super-admin-kpis > article > span svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .dashboard-super-admin-kpis .dashboard-kpi-value {
+    font-size: 1.2rem;
+  }
+
+  .dashboard-super-admin-kpis .dashboard-kpi-label {
+    font-size: 0.6875rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-super-admin-kpis .dashboard-kpi-detail {
+    margin-top: 0.2rem;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* About links remain plain text; use the surface behind each to set contrast. */
+#tentang-page .about-section .about-action {
+  color: #002450 !important;
+}
+
+#tentang-page :is(.about-page-header .about-action, .about-closing .about-closing-action) {
+  color: #ffffff !important;
+}
+
+#tentang-page :is(.about-action, .about-closing-action):is(:hover, :active, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+#tentang-page :is(.about-action, .about-closing-action):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }

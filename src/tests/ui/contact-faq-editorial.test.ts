@@ -41,6 +41,15 @@ describe('Contact and homepage FAQ editorial presentation', () => {
     expect(styles).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)')
   })
 
+  it('keeps closed FAQ questions on one line and shows all their text when opened on phones', () => {
+    const start = styles.indexOf('/* Keep the FAQ compact on phones')
+    expect(start).toBeGreaterThan(-1)
+    const mobileRules = styles.slice(start, styles.indexOf('.hm-faq-rubric-body', start))
+    expect(mobileRules).toMatch(/\.hm-faq-q-text \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
+    expect(mobileRules).toMatch(/\.hm-faq-rubric-item\[open\] \.hm-faq-q-text \{[^}]*white-space: normal;[^}]*overflow: visible;/)
+    expect(mobileRules).toMatch(/\.hm-faq-chevron \{[^}]*flex-shrink: 0;/)
+  })
+
   it('keeps complete public headings compact through responsive type sizes', () => {
     expect(styles).toContain('.public-shell main :is(h1, h2, h3)')
     expect(styles).toMatch(/max-width:\s*100%/)

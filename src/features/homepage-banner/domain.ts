@@ -19,12 +19,15 @@ export function deriveCampaignState(banner: CampaignLifecycleInput, now = new Da
   if (banner.status === 'ARCHIVED') return 'ARCHIVED'
   if (banner.status === 'DRAFT') return 'DRAFT'
   if (banner.status === 'PAUSED') return 'PAUSED'
-  if (banner.endAt && banner.endAt < now) return 'EXPIRED'
+  if (banner.endAt && banner.endAt <= now) return 'EXPIRED'
   if (banner.startAt && banner.startAt > now) return 'SCHEDULED'
   if (banner.status === 'SCHEDULED' && !banner.startAt) return 'SCHEDULED'
   return 'ACTIVE'
 }
 
+export function isCampaignAutomaticallyArchived(banner: CampaignLifecycleInput, now = new Date()) {
+  return deriveCampaignState(banner, now) === 'EXPIRED'
+}
 export function campaignStateLabel(state: CampaignState) {
   const labels: Record<CampaignState, string> = {
     DRAFT: 'Draft',
@@ -40,8 +43,8 @@ export function campaignStateLabel(state: CampaignState) {
 export function campaignPhaseLabel(phase: string) {
   const labels: Record<string, string> = {
     BEFORE: 'Coming Soon',
-    PRA: 'Banner Utama',
-    AFTER: 'Berita Acara',
+    PRA: 'Sedang Berjalan',
+    AFTER: 'Selesai',
     GENERAL: 'Umum (legacy)',
   }
   return labels[phase] ?? phase
@@ -98,4 +101,15 @@ export function isSafeCampaignCtaUrl(value: string | null | undefined) {
 export function campaignPublicationSlug(value: string | null | undefined) {
   if (!value || !isSafeCampaignCtaUrl(value)) return null
   return /^\/publikasi\/([a-z0-9]+(?:-[a-z0-9]+)*)$/i.exec(value)?.[1] ?? null
+}
+
+export const CAMPAIGN_NEWS_CTA = 'Baca Berita Acara'
+
+export function uniqueLinkedCampaignNews<T extends { programId?: string | null; agendaProgramId?: string | null }>(
+  publications: T[],
+  programId: string | null | undefined,
+): T | null {
+  if (!programId) return null
+  const linked = publications.filter((post) => post.programId === programId || post.agendaProgramId === programId)
+  return linked.length === 1 ? linked[0] : null
 }

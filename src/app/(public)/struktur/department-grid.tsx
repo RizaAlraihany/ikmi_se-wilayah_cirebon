@@ -13,8 +13,39 @@ export type DepartmentData = {
   description: string;
   memberCount: number;
   photoUrl?: string | null;
+  isLogo?: boolean;
   users: StrukturCardMember[];
 };
+
+const rosterCollator = new Intl.Collator('id-ID', { numeric: true, sensitivity: 'base' })
+
+function positionRank(positionName: string, isBph: boolean) {
+  const title = positionName.trim().toLocaleLowerCase('id-ID')
+  if (isBph) {
+    if (/^ketua\b/.test(title)) return 0
+    if (/^wakil\s+ketua\b/.test(title)) return 1
+    if (/^sekretaris\b/.test(title)) return 2
+    if (/^bendahara\b/.test(title)) return 3
+  } else {
+    if (/^(ketua|kepala|koordinator)\b/.test(title)) return 0
+    if (/^sekretaris\b/.test(title)) return 1
+    if (/^anggota\b/.test(title)) return 2
+  }
+  return null
+}
+
+function orderOfficers(users: StrukturCardMember[], isBph: boolean) {
+  return users.map((member, index) => ({ member, index, rank: positionRank(member.positionName, isBph) }))
+    .sort((left, right) => {
+      if (left.rank === null && right.rank === null) return left.index - right.index
+      if (left.rank === null) return 1
+      if (right.rank === null) return -1
+      return left.rank - right.rank
+        || rosterCollator.compare(left.member.positionName, right.member.positionName)
+        || rosterCollator.compare(left.member.name, right.member.name)
+        || left.index - right.index
+    }).map(({ member }) => member)
+}
 
 type DepartmentGridProps = {
   leadDepartment: DepartmentData | null;
@@ -43,7 +74,7 @@ function DepartmentImage({
   return (
     <Image
       src={department.photoUrl}
-      alt={`Logo ${department.name}`}
+      alt={`${department.isLogo ? "Logo" : "Dokumentasi"} ${department.name}`}
       fill
       priority={priority}
       sizes="(max-width: 767px) 90vw, (max-width: 1199px) 42vw, 340px"
@@ -68,7 +99,7 @@ function UnitButton({
       onClick={(event) => onOpen(event.currentTarget)}
       aria-label={`Lihat pengurus ${department.name}`}
     >
-      <div className="structure-unit-photo">
+      <div className={`structure-unit-photo${department.isLogo ? " structure-unit-photo--logo" : ""}`}>
         <DepartmentImage department={department} priority={lead} />
       </div>
 
@@ -217,7 +248,7 @@ export function DepartmentGrid({
             </header>
 
             <div className="structure-modal-members">
-              {selectedDept.users.map((user, index) => (
+              {orderOfficers(selectedDept.users, selectedDept.id === leadDepartment?.id).map((user, index) => (
                 <StrukturCard
                   key={user.id}
                   member={{

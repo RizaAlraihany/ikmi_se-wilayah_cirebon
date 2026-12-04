@@ -129,7 +129,9 @@ async function uploadWebConfigImage(formData: FormData, roles: typeof KOMDIGI_DA
     const uploaded = await storageService.uploadImage(file, cloudinaryFolders.website)
     return { success: true, url: uploaded.secureUrl, publicId: uploaded.publicId }
   } catch (error) {
-    return { error: await safeActionError(error, 'Gambar website belum dapat diunggah.', `web_config.${purpose}_image_upload`) }
+    const message = await safeActionError(error, 'Gambar website belum dapat diunggah.', `web_config.${purpose}_image_upload`)
+    const providerStatus = typeof error === 'object' && error !== null && 'http_code' in error ? error.http_code : undefined
+    return { error: providerStatus === 401 ? 'Cloudinary menolak unggahan. Hubungi admin untuk memeriksa konfigurasi penyimpanan.' : message }
   }
 }
 

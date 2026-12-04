@@ -287,7 +287,7 @@ export default async function Home() {
       {/* TENTANG */}
       <section
         className="home-profile-section"
-        aria-labelledby="tentang-heading"
+        aria-labelledby="home-profile-heading"
       >
         <div className="home-container home-profile-layout">
           <div className="home-profile-copy">
@@ -420,7 +420,7 @@ export default async function Home() {
 
               {featuredCampaign && campaignDesktopImage && campaignHeadline && campaignPhase ? (
                 <div className="hm-program-card">
-                  <div className="hm-program-media">
+                  <div className={`hm-program-media${campaignMobileImage && campaignMobileImage !== campaignDesktopImage ? " hm-program-media--portrait" : ""}`}>
                     <Image
                       src={campaignDesktopImage}
                       alt={campaignHeadline}

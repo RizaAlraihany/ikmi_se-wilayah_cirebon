@@ -311,7 +311,7 @@ async function renderAdminDashboardPage() {
         aria-label="Ringkasan data"
         className={compactOrganizationMobile || compactKomdigiMobile
           ? 'hidden border-y border-border bg-surface sm:grid sm:grid-cols-2 xl:grid-cols-3'
-          : 'grid border-y border-border bg-surface sm:grid-cols-2 xl:grid-cols-3'}
+          : 'grid border-y border-border bg-surface sm:grid-cols-2 xl:grid-cols-3' + (roleId === 'super_admin' ? ' dashboard-super-admin-kpis' : '')}
       >
         {displayKpis.map((kpi) => (
           <article key={kpi.key} className="flex min-h-28 items-center gap-4 border-b border-border p-5 sm:border-r xl:[&:nth-child(3n)]:border-r-0">
@@ -319,9 +319,9 @@ async function renderAdminDashboardPage() {
               <kpi.icon className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="break-words font-heading text-2xl font-extrabold leading-tight tabular-nums text-primary md:text-3xl">{kpi.value}</p>
-              <p className="text-sm font-semibold text-text-secondary">{kpi.label}</p>
-              <p className="mt-1 text-xs text-text-muted">{kpi.trend}</p>
+              <p className="dashboard-kpi-value break-words font-heading text-2xl font-extrabold leading-tight tabular-nums text-primary md:text-3xl">{kpi.value}</p>
+              <p className="dashboard-kpi-label text-sm font-semibold text-text-secondary">{kpi.label}</p>
+              <p className="dashboard-kpi-detail mt-1 text-xs text-text-muted">{kpi.trend}</p>
             </div>
           </article>
         ))}

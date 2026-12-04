@@ -194,34 +194,35 @@ export default async function PengurusPage() {
     return result;
   }, []);
 
-  // getActivePublicStructure already applies the database-backed unit,
-  // position, and assignment ordering. Keep that order instead of deriving a
-  // second hierarchy from labels in the public page.
-  const sortedGroups = groups.map((group) => ({
-    ...group,
-    photoUrl:
-      getDepartmentLogo(group) ??
-      group.photoUrl ??
-      readMediaUrl(configuredDepartmentPhotos, [
-        group.id,
-        group.code,
-        group.name,
-      ]) ??
-      LOGO_IKMI_URL,
-  }));
+  // The source keeps database ordering for units and for any custom roles
+  // outside the standard hierarchy. The dialog orders the standard roles.
+  const sortedGroups = groups.map((group) => {
+    const logo = getDepartmentLogo(group)
+    const photo = group.photoUrl ?? readMediaUrl(configuredDepartmentPhotos, [
+      group.id,
+      group.code,
+      group.name,
+    ])
+    return {
+      ...group,
+      photoUrl: logo ?? photo ?? LOGO_IKMI_URL,
+      isLogo: Boolean(logo || !photo),
+    }
+  })
 
   const bph =
     sortedGroups.find((group) => group.unitType === "BPH") ?? null;
 
   const departments = sortedGroups.filter((group) => group.id !== bph?.id);
 
-  const toDepartmentData = (group: StructureGroup): DepartmentData => ({
+  const toDepartmentData = (group: (typeof sortedGroups)[number]): DepartmentData => ({
     id: group.id,
     code: group.code,
     name: group.name,
     description: group.description,
     memberCount: group.members.length,
     photoUrl: group.photoUrl,
+    isLogo: group.isLogo,
     users: group.members,
   });
 

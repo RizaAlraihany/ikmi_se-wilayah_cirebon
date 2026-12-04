@@ -49,7 +49,9 @@ describe('public structure page layout', () => {
     expect(pageSource).toContain('logo_ekotif.png')
     expect(pageSource).toContain('logo_komdigi.png')
     expect(pageSource).toContain('logo_hpm.png')
-    expect(gridSource).toContain('alt={`Logo ${department.name}`}')
+    expect(gridSource).toContain('department.isLogo ? "Logo" : "Dokumentasi"')
+    expect(cssSource).toMatch(/\.structure-unit-photo--logo \{\s*background: #0b3b80;/)
+    expect(cssSource).toMatch(/\.structure-unit-photo--logo \.structure-unit-image \{\s*object-fit: contain;/)
   })
 
   it('keeps the existing organizational diagram structure', () => {

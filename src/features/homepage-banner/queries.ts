@@ -33,19 +33,23 @@ async function requireCampaignViewer() {
 
 export async function getCampaignPublicationOptions() {
   await requireCampaignViewer()
-  return prisma.post.findMany({
-    where: { status: 'PUBLISHED', deletedAt: null, publishedAt: { lte: new Date() } },
-    select: { id: true, title: true, slug: true },
+  const posts = await prisma.post.findMany({
+    where: { status: 'PUBLISHED', deletedAt: null, publishedAt: { lte: new Date() }, category: { slug: { equals: 'berita', mode: 'insensitive' }, deletedAt: null } },
+    select: { id: true, title: true, slug: true, programId: true, agenda: { select: { programId: true, deletedAt: true } } },
     orderBy: { publishedAt: 'desc' },
   })
+  return posts.map(({ agenda, ...post }) => ({ ...post, agendaProgramId: agenda && !agenda.deletedAt ? agenda.programId : null }))
 }
 
 export async function getHomepageBanners(params?: {
   status?: HomepageBannerStatus
   phase?: 'BEFORE' | 'PRA' | 'AFTER' | 'GENERAL'
+  includeArchived?: boolean
 }) {
   await requireCampaignViewer()
-  const where: Prisma.HomepageBannerWhereInput = { deletedAt: null }
+  const where: Prisma.HomepageBannerWhereInput = params?.includeArchived
+    ? { OR: [{ deletedAt: null }, { status: HomepageBannerStatus.ARCHIVED }] }
+    : { deletedAt: null }
   if (params?.status) where.status = params.status
   if (params?.phase) where.phase = params.phase
 
@@ -103,13 +107,13 @@ export function activePublicBannerWhere(now: Date): Prisma.HomepageBannerWhereIn
             status: HomepageBannerStatus.PUBLISHED,
             AND: [
               { OR: [{ startAt: null }, { startAt: { lte: now } }] },
-              { OR: [{ endAt: null }, { endAt: { gte: now } }] },
+              { OR: [{ endAt: null }, { endAt: { gt: now } }] },
             ],
           },
           {
             status: HomepageBannerStatus.SCHEDULED,
             startAt: { not: null, lte: now },
-            OR: [{ endAt: null }, { endAt: { gte: now } }],
+            OR: [{ endAt: null }, { endAt: { gt: now } }],
           },
         ],
       },

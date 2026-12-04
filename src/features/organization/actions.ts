@@ -40,6 +40,7 @@ function revalidateOrganizationViews() {
   revalidatePath('/admin')
   revalidatePath('/admin/organization')
   revalidatePath('/admin/organization/settings')
+  revalidatePath('/admin/organization/about')
   revalidatePath('/admin/management')
   revalidatePath('/admin/programs')
   revalidatePath('/admin/agendas')

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { RegisterForm } from '@/app/(public)/gabung/register-form'
+import { suggestRegistrationEntryYear } from '@/features/registration/entry-year'
 import { submitRegistrationAction } from '@/features/registration/actions'
 
 const mockPush = jest.fn()
@@ -13,10 +14,20 @@ jest.mock('@/features/registration/actions', () => ({
   submitRegistrationAction: jest.fn(),
 }))
 
-function fillValidRegistrationForm() {
+function fillIdentity() {
   fireEvent.change(screen.getByLabelText(/Nama lengkap/i), { target: { value: 'Nadia Indriyani' } })
   fireEvent.change(screen.getByLabelText(/^Email/i), { target: { value: 'nadia@example.test' } })
   fireEvent.change(screen.getByLabelText(/Nomor WhatsApp/i), { target: { value: '081234567890' } })
+}
+
+async function goToEducation() {
+  fillIdentity()
+  fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
+  await screen.findByRole('heading', { name: 'Pendidikan dan domisili' })
+}
+
+async function fillValidRegistrationForm() {
+  await goToEducation()
   fireEvent.change(screen.getByLabelText(/Kampus \/ institusi/i), { target: { value: 'Universitas Cirebon' } })
   fireEvent.change(screen.getByLabelText(/Program studi/i), { target: { value: 'Teknik Informatika' } })
   fireEvent.change(screen.getByLabelText(/^Semester/i), { target: { value: '3' } })
@@ -24,6 +35,8 @@ function fillValidRegistrationForm() {
   fireEvent.change(screen.getByLabelText(/Kecamatan asal/i), { target: { value: 'Jatibarang' } })
   fireEvent.change(screen.getByLabelText(/Desa \/ kelurahan/i), { target: { value: 'Jatibarang Baru' } })
   fireEvent.change(screen.getByLabelText(/Alamat domisili/i), { target: { value: 'Jalan Perjuangan nomor 10, Cirebon' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
+  await screen.findByRole('heading', { name: 'Cerita singkat Anda' })
   fireEvent.change(screen.getByLabelText(/Alasan ingin bergabung/i), { target: { value: 'Saya ingin belajar dan berkontribusi bersama IKMI Cirebon.' } })
   fireEvent.click(screen.getByRole('checkbox'))
 }
@@ -34,21 +47,42 @@ describe('RegisterForm', () => {
     window.sessionStorage.clear()
   })
 
-  it('uses joining language and exposes every required field with visible labels', () => {
+  it('shows one stage at a time and keeps entered data when going back', async () => {
     render(<RegisterForm />)
 
-    expect(screen.getByRole('button', { name: /Kirim Data Bergabung/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Daftar/i })).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/Nama lengkap/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Nomor WhatsApp/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Kampus \/ institusi/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Alasan ingin bergabung/i)).toBeInTheDocument()
-    expect(screen.queryByLabelText(/Bidang yang diminati/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Data utama' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Pendidikan dan domisili' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Cerita singkat Anda' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Kirim Data Bergabung/i })).not.toBeInTheDocument()
+    await goToEducation()
+    fireEvent.change(screen.getByLabelText(/Kampus \/ institusi/i), { target: { value: 'Universitas Cirebon' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
+    await screen.findByText('Tahun masuk harus antara 1990 dan 2100')
+    expect(screen.getByRole('heading', { name: 'Pendidikan dan domisili' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }))
+    expect(screen.getByLabelText(/Nama lengkap/i)).toHaveValue('Nadia Indriyani')
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
+    await screen.findByRole('heading', { name: 'Pendidikan dan domisili' })
+    expect(screen.getByLabelText(/Kampus \/ institusi/i)).toHaveValue('Universitas Cirebon')
+    expect(submitRegistrationAction).not.toHaveBeenCalled()
   })
 
-  it('limits village choices to the selected Indramayu district', () => {
+  it('suggests the entry year from the semester and allows correction or manual entry', async () => {
     render(<RegisterForm />)
+    await goToEducation()
+    const semester = screen.getByLabelText(/^Semester/i)
+    const year = screen.getByLabelText(/Tahun masuk/i)
+    fireEvent.change(semester, { target: { value: '3' } })
+    expect(year).toHaveValue(suggestRegistrationEntryYear('3'))
+    fireEvent.change(year, { target: { value: '2020' } })
+    expect(year).toHaveValue(2020)
+    fireEvent.change(semester, { target: { value: 'Lainnya' } })
+    expect(year).toHaveValue(null)
+  })
 
+  it('limits village choices to the selected Indramayu district', async () => {
+    render(<RegisterForm />)
+    await goToEducation()
     fireEvent.change(screen.getByLabelText(/Kecamatan asal/i), { target: { value: 'Jatibarang' } })
 
     expect(screen.getByRole('option', { name: 'Jatibarang Baru' })).toBeInTheDocument()
@@ -62,7 +96,7 @@ describe('RegisterForm', () => {
       receiptProof: 'proof-0007',
     })
     render(<RegisterForm />)
-    fillValidRegistrationForm()
+    await fillValidRegistrationForm()
     fireEvent.click(screen.getByRole('button', { name: /Kirim Data Bergabung/i }))
 
     await waitFor(() => expect(submitRegistrationAction).toHaveBeenCalledWith(expect.objectContaining({
@@ -77,16 +111,15 @@ describe('RegisterForm', () => {
 
   it('focuses invalid fields in visible order and describes their errors', async () => {
     render(<RegisterForm />)
-    fireEvent.click(screen.getByRole('button', { name: /Kirim Data Bergabung/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
 
     await screen.findByText('Nama lengkap minimal 3 karakter')
     await waitFor(() => expect(screen.getByLabelText(/Nama lengkap/i)).toHaveFocus())
     expect(screen.getByLabelText(/Nama lengkap/i)).toHaveAccessibleDescription('Nama lengkap minimal 3 karakter')
-    expect(screen.getByLabelText(/Tahun masuk/i)).toHaveAccessibleDescription('Tahun masuk harus antara 1990 dan 2100')
 
     fireEvent.change(screen.getByLabelText(/Nama lengkap/i), { target: { value: 'Nadia Indriyani' } })
     fireEvent.change(screen.getByLabelText(/^Email/i), { target: { value: 'nadia@example.test' } })
-    fireEvent.click(screen.getByRole('button', { name: /Kirim Data Bergabung/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }))
 
     await waitFor(() => expect(screen.getByLabelText(/Nomor WhatsApp/i)).toHaveFocus())
     expect(submitRegistrationAction).not.toHaveBeenCalled()
@@ -94,7 +127,7 @@ describe('RegisterForm', () => {
 
   it('focuses the consent checkbox and associates its error when only consent is missing', async () => {
     render(<RegisterForm />)
-    fillValidRegistrationForm()
+    await fillValidRegistrationForm()
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: /Kirim Data Bergabung/i }))
 
@@ -116,7 +149,7 @@ describe('RegisterForm', () => {
       .mockRejectedValueOnce(new Error('network unavailable'))
       .mockResolvedValueOnce({ success: true, registrationNumber: 'REG-2026-0008', receiptProof: 'proof-0008' })
     render(<RegisterForm />)
-    fillValidRegistrationForm()
+    await fillValidRegistrationForm()
 
     fireEvent.click(screen.getByRole('button', { name: /Kirim Data Bergabung/i }))
     const errorMessage = await screen.findByRole('alert')
@@ -143,6 +176,6 @@ describe('RegisterForm', () => {
     render(<RegisterForm />)
 
     expect(await screen.findByRole('status')).toHaveTextContent(/jangan muat ulang halaman/i)
-    expect(screen.getByRole('button', { name: /Kirim Data Bergabung/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Lanjut' })).toBeEnabled()
   })
 })

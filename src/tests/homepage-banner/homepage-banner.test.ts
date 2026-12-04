@@ -1,7 +1,8 @@
 import { createElement } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ForbiddenError, UnauthorizedError, ValidationError } from '@/core/errors/custom-errors'
+import { FinishBannerDialog } from '@/app/(dashboard)/admin/campaign/_components/finish-banner-dialog'
 import { BannerForm } from '@/app/(dashboard)/admin/campaign/_components/banner-form'
 import { requireAuth } from '@/core/authorization/guards'
 import { requireCmsUpdate, requireCmsView } from '@/features/cms/access'
@@ -12,6 +13,8 @@ import {
 } from '@/features/homepage-banner/actions'
 import {
   deriveCampaignState,
+  isCampaignAutomaticallyArchived,
+  uniqueLinkedCampaignNews,
   formatJakartaCampaignDatetime,
   parseJakartaCampaignDatetime,
 } from '@/features/homepage-banner/domain'
@@ -25,12 +28,19 @@ import {
 import { homepageBannerSchema } from '@/features/homepage-banner/schema'
 import { homepageBannerService } from '@/features/homepage-banner/services'
 import { prismaMock } from '../prisma-mock'
+import { preparePublicationImage } from '@/core/storage/publication-image-client'
+import { uploadKomdigiWebImageAction } from '@/features/web-config/actions'
 
 jest.mock('@/core/authorization/guards', () => ({ requireAuth: jest.fn() }))
 jest.mock('@/features/cms/access', () => ({
   requireCmsUpdate: jest.fn(),
   requireCmsView: jest.fn(),
 }))
+jest.mock('@/features/web-config/actions', () => ({ uploadKomdigiWebImageAction: jest.fn() }))
+jest.mock('@/core/storage/publication-image-client', () => {
+  const actual = jest.requireActual('@/core/storage/publication-image-client')
+  return { ...actual, preparePublicationImage: jest.fn() }
+})
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), back: jest.fn() }) }))
 
@@ -74,6 +84,94 @@ describe('Homepage Campaign lifecycle and security', () => {
     expect(deriveCampaignState({ status: 'PAUSED', startAt: null, endAt: null }, now)).toBe('PAUSED')
   })
 
+  it('moves expired banners to the archive at the end of their show window without archiving drafts', () => {
+    const endAt = new Date('2026-08-20T10:00:00.000Z')
+    expect(isCampaignAutomaticallyArchived({ status: 'PUBLISHED', startAt: null, endAt }, new Date(endAt.getTime() - 1))).toBe(false)
+    expect(isCampaignAutomaticallyArchived({ status: 'PUBLISHED', startAt: null, endAt }, endAt)).toBe(true)
+    expect(isCampaignAutomaticallyArchived({ status: 'DRAFT', startAt: null, endAt }, endAt)).toBe(false)
+    expect(activePublicBannerWhere(endAt)).toEqual(expect.objectContaining({ deletedAt: null }))
+    expect(JSON.stringify(activePublicBannerWhere(endAt))).toContain('"endAt":{"gt"')
+  })
+
+  it('returns manual archives only when the authorized collection explicitly requests them', async () => {
+    prismaMock.homepageBanner.findMany.mockResolvedValue([])
+    await getHomepageBanners()
+    await getHomepageBanners({ includeArchived: true })
+    expect(prismaMock.homepageBanner.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { deletedAt: null } }))
+    expect(prismaMock.homepageBanner.findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { OR: [{ deletedAt: null }, { status: 'ARCHIVED' }] } }))
+  })
+
+  it('only suggests a unique linked article, including one connected via an agenda', () => {
+    const news = [{ slug: 'other', programId: 'other-event' }, { slug: 'prabumi', agendaProgramId: 'program-1' }]
+    expect(uniqueLinkedCampaignNews(news, 'program-1')?.slug).toBe('prabumi')
+    expect(uniqueLinkedCampaignNews([...news, { slug: 'other-prabumi', programId: 'program-1' }], 'program-1')).toBeNull()
+    expect(uniqueLinkedCampaignNews(news, null)).toBeNull()
+  })
+
+  it('shows only the news CTA and retains the images when an existing live banner is completed', async () => {
+    const user = userEvent.setup()
+    render(createElement(BannerForm, {
+      banner: { ...validInput, id: 'banner-prabumi', phase: 'PRA', status: 'PUBLISHED', programId: 'program-1' },
+      programs: [{ id: 'program-1', name: 'PRABUMI' }],
+      publications: [{ id: 'post-1', title: 'Berita PRABUMI', slug: 'berita-prabumi', programId: 'program-1' }],
+    }))
+    await user.selectOptions(screen.getByRole('combobox', { name: /^Fase campaign/ }), 'AFTER')
+    expect(screen.getByRole('heading', { name: /Tandai acara Selesai/ })).toBeInTheDocument()
+    expect(screen.getByLabelText('Berita acara terbit')).toHaveValue('berita-prabumi')
+    expect(screen.getByRole('textbox', { name: /^Gambar desktop/ })).toHaveAttribute('readonly')
+    expect(screen.queryByLabelText('URL CTA')).not.toBeInTheDocument()
+    expect(screen.getByText('Baca Berita Acara: /publikasi/berita-prabumi')).toBeInTheDocument()
+  })
+
+  it('preserves the saved live banner and replaces only its public CTA when marking an event finished', async () => {
+    prismaMock.homepageBanner.findFirst.mockResolvedValueOnce({ ...validInput, id: 'banner-prabumi', phase: 'PRA', status: 'PUBLISHED' } as never)
+    prismaMock.post.findFirst.mockResolvedValueOnce({ id: 'post-1' } as never)
+    prismaMock.homepageBanner.update.mockResolvedValueOnce({ id: 'banner-prabumi' } as never)
+    prismaMock.$transaction.mockImplementation((async (cb: (client: typeof prismaMock) => unknown) => cb(prismaMock)) as never)
+    await homepageBannerService.update('banner-prabumi', {
+      ...validInput, phase: 'AFTER', status: 'PUBLISHED', ctaUrl: '/publikasi/berita-prabumi', ctaLabel: 'Ketik apa saja',
+      desktopImage: '/images/berbeda.webp', headline: 'Tidak boleh mengganti desain saat selesai',
+    }, actor.id)
+    expect(prismaMock.homepageBanner.update).toHaveBeenCalledWith({
+      where: { id: 'banner-prabumi' },
+      data: expect.objectContaining({
+        phase: 'AFTER', headline: validInput.headline, desktopImage: validInput.desktopImage,
+        mobileImage: validInput.mobileImage, ctaUrl: '/publikasi/berita-prabumi', ctaLabel: 'Baca Berita Acara',
+      }),
+    })
+  })
+
+  it('opens a confirmation, suggests the linked story and leaves the banner alone on cancel', async () => {
+    const user = userEvent.setup()
+    render(createElement(FinishBannerDialog, {
+      id: 'prabumi', title: 'PRABUMI', programId: 'program-1', archived: true,
+      publications: [{ id: 'post-1', title: 'Berita PRABUMI', slug: 'berita-prabumi', programId: 'program-1', agendaProgramId: null }],
+    }))
+    await user.click(screen.getByRole('button', { name: 'Tandai Selesai' }))
+    expect(screen.getByRole('dialog', { name: 'Tandai acara selesai?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Berita acara terbit')).toHaveValue('berita-prabumi')
+    expect(screen.getByLabelText('Tayang sampai (WIB)')).toBeRequired()
+    await user.click(screen.getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(prismaMock.homepageBanner.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('finishes an expired banner with a new deadline and keeps artwork and text untouched', async () => {
+    const updatedAt = new Date('2020-01-02T00:00:00Z')
+    const end = new Date('2099-01-01T00:00:00Z')
+    const row = { ...validInput, id: 'prabumi', phase: 'PRA', status: 'PUBLISHED', startAt: null, endAt: updatedAt, updatedAt }
+    prismaMock.homepageBanner.findFirst.mockResolvedValue(row as never)
+    prismaMock.post.findFirst.mockResolvedValueOnce({ id: 'post-1' } as never)
+    prismaMock.homepageBanner.updateMany.mockResolvedValueOnce({ count: 1 })
+    prismaMock.$transaction.mockImplementation((async (cb: (client: typeof prismaMock) => unknown) => cb(prismaMock)) as never)
+    await expect(homepageBannerService.finish('prabumi', 'berita-prabumi', null, actor.id)).rejects.toThrow('Isi jadwal tayang yang baru')
+    await homepageBannerService.finish('prabumi', 'berita-prabumi', end, actor.id)
+    expect(prismaMock.homepageBanner.updateMany).toHaveBeenCalledWith({
+      where: { id: 'prabumi', deletedAt: null, phase: 'PRA', updatedAt },
+      data: { phase: 'AFTER', status: 'PUBLISHED', endAt: end, ctaUrl: '/publikasi/berita-prabumi', ctaLabel: 'Baca Berita Acara' },
+    })
+  })
+
   it('round-trips datetime-local values in Asia/Jakarta', () => {
     const parsed = parseJakartaCampaignDatetime('2026-08-12T09:30')
     expect(parsed).toEqual(new Date('2026-08-12T02:30:00.000Z'))
@@ -101,6 +199,21 @@ describe('Homepage Campaign lifecycle and security', () => {
     await user.selectOptions(program, '')
     expect(label).toHaveValue('CTA manual')
     expect(url).toHaveValue('/manual')
+  })
+
+  it.each(['desktop', 'mobile'])('compresses a %s banner image before calling the CMS upload action', async (target) => {
+    const original = new File([new Uint8Array(5 * 1024 * 1024)], 'banner.jpg', { type: 'image/jpeg' })
+    const compressed = new File(['compressed'], 'banner.webp', { type: 'image/webp' })
+    const payload = new FormData()
+    payload.append('file', compressed)
+    const url = 'https://res.cloudinary.com/demo/image/upload/banner.webp'
+    jest.mocked(preparePublicationImage).mockResolvedValueOnce(payload)
+    jest.mocked(uploadKomdigiWebImageAction).mockResolvedValueOnce({ success: true, url, publicId: 'banner' })
+    render(createElement(BannerForm, { programs: [], publications: [] }))
+    fireEvent.change(screen.getByLabelText(`Unggah gambar ${target}`), { target: { files: [original] } })
+    await waitFor(() => expect(uploadKomdigiWebImageAction).toHaveBeenCalledWith(payload))
+    expect(preparePublicationImage).toHaveBeenCalledWith(original)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: target === 'desktop' ? /^Gambar desktop/ : /^Gambar mobile/ })).toHaveValue(url))
   })
 
   it('labels the desktop image crop fallback and keeps the mobile image optional', () => {
