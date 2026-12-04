@@ -1,14 +1,15 @@
 'use client'
 'use no memo'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { postCreateSchema, postUpdateSchema, type PostCreateInput, type PostUpdateInput } from '@/features/blog/schemas'
 import { createPostAction, updatePostAction, uploadBlogCoverAction, uploadPostInlineImageAction } from '@/features/blog/actions'
 import { ArticleEditor } from '@/components/ui/editor'
-import { actionPayloadError } from '@/core/storage/action-payload'
+import { preparePublicationImage, PublicationImageError } from '@/core/storage/publication-image-client'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
@@ -63,6 +64,10 @@ export function PostForm({
   const [coverUploadMessage, setCoverUploadMessage] = useState<string>('')
   const [ogUploadMessage, setOgUploadMessage] = useState<string>('')
   const [isUploadingAsset, setIsUploadingAsset] = useState(false)
+  const [pendingImage, setPendingImage] = useState<{ slot: 'cover' | 'og'; url: string } | null>(null)
+  useEffect(() => () => {
+    if (pendingImage) URL.revokeObjectURL(pendingImage.url)
+  }, [pendingImage])
   const isEdit = Boolean(initialPost)
 
   const schema = isEdit ? postUpdateSchema : postCreateSchema
@@ -113,10 +118,9 @@ export function PostForm({
 
     setIsUploadingAsset(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const sizeError = actionPayloadError(formData)
-      if (sizeError) { setCoverUploadMessage(sizeError); return }
+      const formData = await preparePublicationImage(file)
+      const prepared = formData.get('file')
+      if (prepared instanceof File) setPendingImage({ slot: 'cover', url: URL.createObjectURL(prepared) })
       const result = await uploadBlogCoverAction(formData, isEdit ? 'update' : 'create')
 
       if (result.error) {
@@ -127,9 +131,10 @@ export function PostForm({
       setValue('featuredImage', result.url || '', { shouldValidate: true, shouldDirty: true })
       setValue('featuredImagePublicId', result.publicId || '', { shouldValidate: true, shouldDirty: true })
       setCoverUploadMessage('Cover berhasil diupload ke Cloudinary.')
-    } catch {
-      setCoverUploadMessage('Cover belum dapat diunggah. Periksa koneksi lalu coba kembali.')
+    } catch (error) {
+      setCoverUploadMessage(error instanceof PublicationImageError ? error.message : 'Cover belum dapat diunggah. Periksa koneksi lalu coba kembali.')
     } finally {
+      setPendingImage(null)
       setIsUploadingAsset(false)
     }
   }
@@ -139,10 +144,9 @@ export function PostForm({
     if (!file) return
     setIsUploadingAsset(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const sizeError = actionPayloadError(formData)
-      if (sizeError) { setOgUploadMessage(sizeError); return }
+      const formData = await preparePublicationImage(file)
+      const prepared = formData.get('file')
+      if (prepared instanceof File) setPendingImage({ slot: 'og', url: URL.createObjectURL(prepared) })
       const result = await uploadBlogCoverAction(formData, isEdit ? 'update' : 'create')
       if (result.error) {
         setOgUploadMessage(result.error)
@@ -151,9 +155,10 @@ export function PostForm({
       setValue('ogImage', result.url || '', { shouldValidate: true, shouldDirty: true })
       setValue('ogImagePublicId', result.publicId || '', { shouldValidate: true, shouldDirty: true })
       setOgUploadMessage('OG image berhasil diupload.')
-    } catch {
-      setOgUploadMessage('OG image belum dapat diunggah. Periksa koneksi lalu coba kembali.')
+    } catch (error) {
+      setOgUploadMessage(error instanceof PublicationImageError ? error.message : 'OG image belum dapat diunggah. Periksa koneksi lalu coba kembali.')
     } finally {
+      setPendingImage(null)
       setIsUploadingAsset(false)
     }
   }
@@ -161,11 +166,13 @@ export function PostForm({
   const uploadInlineImage = async (file: File) => {
     setIsUploadingAsset(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
+      const formData = await preparePublicationImage(file)
       const result = await uploadPostInlineImageAction(formData, isEdit ? 'update' : 'create')
       return { url: result.url, error: result.error }
+    } catch (error) {
+      return { error: error instanceof PublicationImageError ? error.message : 'Gambar artikel belum dapat diunggah. Periksa koneksi lalu coba kembali.' }
     } finally {
+      setPendingImage(null)
       setIsUploadingAsset(false)
     }
   }
@@ -265,6 +272,7 @@ export function PostForm({
               void uploadCover(event.target.files?.[0]).finally(() => { event.target.value = '' })
             }}
           />
+          {pendingImage?.slot === 'cover' ? <Image src={pendingImage.url} alt="Pratinjau gambar sampul" width={320} height={180} unoptimized className="h-auto max-h-48 w-auto rounded-md object-contain" /> : null}
           {coverUploadMessage ? <p className="text-xs font-semibold text-muted">{coverUploadMessage}</p> : null}
         </Field>
       </div>
@@ -339,6 +347,7 @@ export function PostForm({
         <Input id="ogImageFile" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={isSubmitting || isUploadingAsset} onChange={(event) => {
           void uploadOgImage(event.target.files?.[0]).finally(() => { event.target.value = '' })
         }} />
+        {pendingImage?.slot === 'og' ? <Image src={pendingImage.url} alt="Pratinjau gambar media sosial" width={320} height={180} unoptimized className="h-auto max-h-48 w-auto rounded-md object-contain" /> : null}
         {ogUploadMessage ? <p className="text-xs font-semibold text-muted">{ogUploadMessage}</p> : null}
       </Field>
 
