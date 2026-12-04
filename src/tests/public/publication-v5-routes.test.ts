@@ -16,7 +16,7 @@ describe('PUB-001 canonical publication routing', () => {
     const route = source('src/app/(publication)/publikasi/[...segments]/page.tsx')
 
     expect(route).toContain('if (segments.length === 2) return permanentRedirect(publicationPath(post.slug))')
-    expect(route).toContain('return <PublicationDetail post={post} relatedPosts={relatedPosts} />')
+    expect(route).toContain('return <PublicationDetail post={post} relatedPosts={relatedPosts} readCount={readCount} />')
     expect(route).toContain('<Suspense fallback={<PublicationLoading />}>')
     const routeHandler = route.slice(
       route.indexOf('export default async function PublicationDetailRoute'),
