@@ -158,11 +158,11 @@ export function RegisterForm() {
       className="rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-6"
       noValidate
     >
-      <ol aria-label="Tahap pendaftaran" className="mb-5 grid grid-cols-3 gap-2 border-b border-border pb-4">
+      <ol aria-label="Tahap pendaftaran" className="mb-5 flex justify-center gap-3 border-b border-border pb-4">
         {registrationSteps.map((item, index) => (
-          <li key={item.headingId} aria-current={index === step ? 'step' : undefined} className="min-w-0 text-xs leading-4 text-text-secondary">
-            <span className={index === step ? 'block font-bold text-accent' : 'block font-semibold'}>Tahap {index + 1}</span>
-            <span className="mt-0.5 block break-words">{item.label}</span>
+          <li key={item.headingId} aria-current={index === step ? 'step' : undefined}>
+            <span className={index === step ? 'grid size-9 place-items-center rounded-full bg-primary font-bold text-white' : 'grid size-9 place-items-center rounded-full border border-border bg-surface-alt font-semibold text-text-secondary'} aria-hidden="true">{index + 1}</span>
+            <span className="sr-only">Tahap {index + 1}: {item.label}</span>
           </li>
         ))}
       </ol>

@@ -111,12 +111,13 @@ function DrawerNavItem({ item, onNavigate }: { item: DashboardNavItem; onNavigat
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold transition',
-        active ? 'ikmi-liquid-blue' : 'text-primary hover:bg-surface-alt',
+        'relative flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-transparent px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        active ? 'border-primary bg-primary text-white' : 'text-primary hover:bg-surface-alt',
       )}
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-      {item.label}
+      <span className="min-w-0 flex-1 break-words leading-snug">{item.label}</span>
+      {active ? <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
       <DashboardNavPending />
     </Link>
   )
@@ -210,10 +211,10 @@ export function DashboardMobileDrawer({ groups }: { groups: DashboardNavGroup[] 
         description="Pilih area kerja yang dapat Anda akses."
         side="left"
       >
-        <nav id="dashboard-mobile-navigation" className="max-h-[calc(100dvh-9rem)] space-y-2 overflow-y-auto" aria-label="Navigasi dashboard">
+        <nav id="dashboard-mobile-navigation" className="space-y-3" aria-label="Navigasi dashboard">
           {groups.map((group) => (
-            <div key={group.label} className="space-y-1 py-2">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-widest text-text-muted">{group.label}</p>
+            <div key={group.label} className="space-y-1 border-t border-border pt-3">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-widest text-text-secondary">{group.label === 'Overview' ? 'Ringkasan' : group.label}</p>
               {group.items.map((item) => (
                 <DrawerNavItem key={item.href} item={item} onNavigate={() => setOpen(false)} />
               ))}
@@ -269,8 +270,11 @@ export function DashboardBreadcrumb({ workspaceLabel }: { workspaceLabel: string
   const currentLabel = dashboardBreadcrumbs.find(([href]) => href === '/admin' ? pathname === href : pathname.startsWith(href))?.[1] ?? 'Workspace'
 
   return (
-    <div>
-      <p className="font-heading text-sm font-extrabold uppercase tracking-wide text-primary sm:hidden">{workspaceLabel}</p>
+    <div className="min-w-0">
+      <div className="min-w-0 sm:hidden">
+        <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-text-secondary">{workspaceLabel}</p>
+        <p className="truncate font-heading text-sm font-extrabold text-primary" title={currentLabel}>{currentLabel === 'Overview' ? 'Ringkasan' : currentLabel}</p>
+      </div>
       <div className="hidden items-center gap-2 text-sm font-medium text-text-muted sm:flex">
         <span>Workspace</span>
         <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

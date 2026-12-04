@@ -22,15 +22,15 @@ describe('Publication public metadata', () => {
     jest.clearAllMocks()
   })
 
-  it('uses SEO fields, a dedicated OG image, canonical URL, and article metadata', async () => {
+  it('uses SEO fields, the article cover before a dedicated OG image, canonical URL, and article metadata', async () => {
     publishedPostMock.mockResolvedValueOnce({
       id: 'post-14',
       title: 'Judul Artikel Publik',
       slug: 'judul-artikel-publik',
       content: '<p>Konten publik yang aman.</p>',
       excerpt: 'Ringkasan artikel.',
-      thumbnailUrl: 'https://example.test/cover.webp',
-      ogImageUrl: 'https://example.test/og.webp',
+      thumbnailUrl: 'https://res.cloudinary.com/demo/image/upload/v123/cover.webp',
+      ogImageUrl: '/images/legacy-og.webp',
       seoTitle: 'SEO Title Artikel',
       seoDescription: 'Meta description artikel.',
       seoKeywords: 'ikmi,cirebon',
@@ -45,9 +45,37 @@ describe('Publication public metadata', () => {
       title: 'SEO Title Artikel',
       description: 'Meta description artikel.',
       alternates: { canonical: 'https://ikmicirebon.web.id/publikasi/judul-artikel-publik' },
-      openGraph: expect.objectContaining({ type: 'article', images: ['https://example.test/og.webp'] }),
-      twitter: expect.objectContaining({ card: 'summary_large_image', images: ['https://example.test/og.webp'] }),
+      openGraph: expect.objectContaining({ type: 'article', images: [{ url: 'https://res.cloudinary.com/demo/image/upload/c_limit,w_1200,h_1200,f_jpg,q_auto:good/v123/cover.webp', type: 'image/jpeg', alt: 'Judul Artikel Publik' }] }),
+      twitter: expect.objectContaining({ card: 'summary_large_image', images: [{ url: 'https://res.cloudinary.com/demo/image/upload/c_limit,w_1200,h_1200,f_jpg,q_auto:good/v123/cover.webp', type: 'image/jpeg', alt: 'Judul Artikel Publik' }] }),
     }))
+  })
+
+  it('uses the custom preview image only when there is no valid article cover', async () => {
+    publishedPostMock.mockResolvedValueOnce({
+      title: 'Artikel tanpa sampul',
+      slug: 'tanpa-sampul',
+      content: '<p>Uji isi.</p>',
+      ogImageUrl: '/images/share-cover.jpg',
+      updatedAt: new Date('2026-08-12T06:00:00.000Z'),
+      author: { name: 'IKMI' },
+    } as never)
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ segments: ['tanpa-sampul'] }) })
+    expect(metadata.openGraph.images).toEqual([{ url: 'https://ikmicirebon.web.id/images/share-cover.jpg', alt: 'Artikel tanpa sampul' }])
+  })
+
+  it('ignores the organization logo and uses a safe image inside the article', async () => {
+    publishedPostMock.mockResolvedValueOnce({
+      title: 'Artikel dengan dokumentasi',
+      slug: 'dokumentasi',
+      ogImageUrl: 'https://res.cloudinary.com/dsgldeuuy/image/upload/v1781669232/logo_irgf7p.png',
+      content: '<img src="https://unapproved.test/image.jpg" alt="Luar"><img src="/images/dokumentasi.jpg" alt="Dokumentasi artikel">',
+      updatedAt: new Date('2026-08-12T06:00:00.000Z'),
+      author: { name: 'IKMI' },
+    } as never)
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ segments: ['dokumentasi'] }) })
+    expect(metadata.openGraph.images).toEqual([{ url: 'https://ikmicirebon.web.id/images/dokumentasi.jpg', alt: 'Artikel dengan dokumentasi' }])
   })
 
   it('raises a real not-found response before streaming metadata for an unknown slug', async () => {

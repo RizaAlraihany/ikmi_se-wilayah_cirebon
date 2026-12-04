@@ -4,6 +4,7 @@ import { publicPostSelect } from '@/features/public/public-data'
 import { requirePermission } from '@/core/authorization/guards'
 import { KOMDIGI_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { ForbiddenError } from '@/core/errors/custom-errors'
+import { normalizePublicationCategory } from './admin-publication-filters'
 import { PUBLICATION_CATEGORY_SLUGS } from '@/features/categories/schemas'
 
 async function requirePublicationReader() {
@@ -31,17 +32,20 @@ export const postQueries = {
     })
   },
 
-  async getPaginatedPosts(page: number = 1, limit: number = 10, search?: string) {
+  async getPaginatedPosts(page: number = 1, limit: number = 10, search?: string, category?: string) {
     await requirePublicationReader()
     page = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 1_000_000) : 1
     limit = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 100) : 10
     const skip = (page - 1) * limit
 
+    const categorySlug = normalizePublicationCategory(category)
+    const query = search?.trim().slice(0, 160)
     const where = {
       deletedAt: null,
-      ...(search && {
+      ...(categorySlug ? { category: { slug: categorySlug, deletedAt: null } } : {}),
+      ...(query && {
         OR: [
-          { title: { contains: search, mode: 'insensitive' as const } },
+          { title: { contains: query, mode: 'insensitive' as const } },
         ]
       })
     }

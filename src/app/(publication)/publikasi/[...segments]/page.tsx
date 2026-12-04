@@ -5,6 +5,7 @@ import { PublicationDetail } from '@/app/(public)/publikasi/publication-detail'
 import PublicationLoading from '@/app/(public)/publikasi/loading'
 import { siteUrl } from '@/core/seo/site'
 import { postQueries } from '@/features/blog/queries'
+import { getPublicationShareImage } from '@/features/blog/publication-share-image'
 import { publicationPath } from '@/features/blog/publication-routes'
 import { publicPlainText } from '@/features/public/public-text'
 
@@ -36,6 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<Publication
   if (!post) notFound()
 
   const canonicalPath = publicationPath(post.slug)
+  const image = getPublicationShareImage(post)
   const description = publicPlainText(post.seoDescription || post.excerpt || post.content).slice(0, 160)
 
   return {
@@ -50,13 +52,13 @@ export async function generateMetadata({ params }: { params: Promise<Publication
       publishedTime: post.publishedAt?.toISOString(),
       modifiedTime: post.updatedAt.toISOString(),
       authors: [post.authorName || post.author.name],
-      images: post.ogImageUrl || post.thumbnailUrl ? [post.ogImageUrl || post.thumbnailUrl] : [],
+      images: image ? [{ ...image, alt: post.title }] : [],
     },
     twitter: {
       card: 'summary_large_image',
       title: post.seoTitle || post.title,
       description,
-      images: post.ogImageUrl || post.thumbnailUrl ? [post.ogImageUrl || post.thumbnailUrl] : [],
+      images: image ? [{ ...image, alt: post.title }] : [],
     },
     alternates: { canonical: `${siteUrl}${canonicalPath}` },
   }

@@ -441,6 +441,14 @@ model Category {
   @@map("categories")
 }
 
+model PostReadTotal {
+  postId    String @id @map("post_id")
+  readCount Int    @default(0) @map("read_count")
+  post      Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("post_read_totals")
+}
+
 model Post {
   id                  String     @id @default(cuid())
   title               String
@@ -483,6 +491,8 @@ model Post {
   program           Program?    @relation(fields: [programId], references: [id])
   agenda            Agenda?     @relation(fields: [agendaId], references: [id])
   writingSubmission KaryaTulis? @relation(fields: [writingSubmissionId], references: [id], onDelete: SetNull)
+
+  readTotal         PostReadTotal?
 
   @@index([status])
   @@index([authorId])

@@ -99,14 +99,14 @@ export default async function DashboardLayout({
     <div className="dashboard-shell min-h-dvh text-primary">
       <DashboardSidebar key="dashboard-sidebar" groups={activeNavGroups} workspaceLabel={workspaceLabel} />
 
-      <div key="dashboard-content" className="lg:pl-64">
+      <div key="dashboard-content" className="dashboard-workspace lg:pl-64">
         <header className="dashboard-topbar sticky top-0 z-20 border-b border-border/80">
-          <div className="flex h-16 items-center justify-between px-4 lg:px-6">
-            <div key="dashboard-header-navigation" className="flex items-center gap-3">
+          <div className="dashboard-topbar-row flex h-16 items-center justify-between px-4 lg:px-6">
+            <div key="dashboard-header-navigation" className="dashboard-topbar-start flex min-w-0 items-center gap-3">
               <DashboardMobileDrawer key="dashboard-mobile-drawer" groups={activeNavGroups} />
               <DashboardBreadcrumb key="dashboard-breadcrumb" workspaceLabel={workspaceLabel} />
             </div>
-            <div key="dashboard-header-actions" className="flex items-center gap-2">
+            <div key="dashboard-header-actions" className="dashboard-topbar-actions flex items-center gap-2">
               <NotificationDropdown
                 key={`notifications-${sessionUser.id}`}
                 initialNotifications={initialNotifications}
@@ -122,7 +122,7 @@ export default async function DashboardLayout({
           </div>
         </header>
 
-        <main className="min-h-[calc(100dvh-64px)] px-4 py-5 lg:px-8 lg:py-7">
+        <main className="dashboard-main min-h-[calc(100dvh-64px)] px-4 py-5 lg:px-8 lg:py-7">
           <div className="dashboard-container">
             {stableChildren}
           </div>

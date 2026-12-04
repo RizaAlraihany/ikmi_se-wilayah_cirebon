@@ -5,9 +5,9 @@ import { requirePermission, requireRoleForUser } from '@/core/authorization/guar
 import { ORGANIZATION_DASHBOARD_ROLE_IDS } from '@/core/auth/roles'
 import { Badge } from '@/components/ui/badge'
 import { getCurrentStructurePeriod } from '@/features/public/public-structure'
+import { orderStructureMembers } from '@/features/structure/display-order'
 import { AssignStructureForm } from './assign-structure-form'
 import { RemoveAssignmentButton } from './remove-assignment-button'
-import { AssignmentOrderForm } from './assignment-order-form'
 
 export const metadata: Metadata = {
   title: 'Struktur Kepengurusan - Admin',
@@ -84,6 +84,21 @@ export default async function AdminStructurePage() {
     prisma.member.findMany({ where: { membershipStatus: 'ACTIVE_MEMBER', deletedAt: null }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' } }),
   ])
 
+  const grouped = new Map<string, typeof assignments>()
+  for (const assignment of assignments) {
+    const group = grouped.get(assignment.department.id)
+    if (group) group.push(assignment)
+    else grouped.set(assignment.department.id, [assignment])
+  }
+  const displayedAssignments = Array.from(grouped.values()).flatMap((group) => orderStructureMembers(
+    group.map((assignment) => ({
+      assignment,
+      name: assignment.member?.fullName ?? assignment.user?.name ?? '',
+      positionName: assignment.position.name,
+    })),
+    group[0].department.unitType === 'BPH',
+  ).map(({ assignment }) => assignment))
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-y-2 border-primary bg-surface px-1 py-6 sm:flex-row sm:items-end sm:justify-between sm:px-5">
@@ -94,6 +109,7 @@ export default async function AdminStructurePage() {
         </div>
         <AssignStructureForm
           periodId={activePeriod.id}
+          periodName={activePeriod.name}
           departments={departments}
           positions={positions}
           people={members.map((member) => ({ id: member.id, name: member.fullName }))}
@@ -102,8 +118,8 @@ export default async function AdminStructurePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Daftar Penugasan</CardTitle>
-          <CardDescription>Menampilkan daftar pengurus yang ditugaskan pada periode aktif.</CardDescription>
+          <CardTitle>Daftar Pengurus</CardTitle>
+          <CardDescription>Daftar pengurus periode aktif, diurutkan dari jabatan lalu nama.</CardDescription>
         </CardHeader>
         <CardContent>
           {assignments.length === 0 ? (
@@ -113,7 +129,7 @@ export default async function AdminStructurePage() {
           ) : (
             <div className="space-y-3">
               <div className="space-y-3 md:hidden">
-                {assignments.map((assignment) => (
+                {displayedAssignments.map((assignment) => (
                   <article key={assignment.id} className="space-y-3 border border-border bg-surface p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -126,11 +142,6 @@ export default async function AdminStructurePage() {
                       <span>{assignment.department.name}</span>
                       <Badge variant="outline" className="h-5 text-[10px]">{assignment.department.unitType}</Badge>
                     </div>
-                    <AssignmentOrderForm
-                      assignmentId={assignment.id}
-                      memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'}
-                      initialOrder={assignment.sortOrder}
-                    />
                   </article>
                 ))}
               </div>
@@ -141,12 +152,11 @@ export default async function AdminStructurePage() {
                     <th className="px-4 py-3 font-medium">Pengurus</th>
                     <th className="px-4 py-3 font-medium">Unit / Departemen</th>
                     <th className="px-4 py-3 font-medium">Jabatan</th>
-                    <th className="px-4 py-3 font-medium">Urutan tampil</th>
                     <th className="px-4 py-3 font-medium text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {assignments.map((assignment) => (
+                  {displayedAssignments.map((assignment) => (
                     <tr key={assignment.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -168,13 +178,6 @@ export default async function AdminStructurePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">{assignment.position.name}</td>
-                      <td className="px-4 py-3">
-                        <AssignmentOrderForm
-                          assignmentId={assignment.id}
-                          memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'}
-                          initialOrder={assignment.sortOrder}
-                        />
-                      </td>
                       <td className="px-4 py-3 text-right">
                         <RemoveAssignmentButton assignmentId={assignment.id} memberName={assignment.member?.fullName ?? assignment.user?.name ?? 'Pengurus'} />
                       </td>

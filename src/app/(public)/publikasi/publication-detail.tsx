@@ -15,10 +15,13 @@ import { ButtonLink } from '@/components/ui/button'
 import { siteUrl } from '@/core/seo/site'
 import { breadcrumbStructuredData, serializeStructuredData } from '@/core/seo/structured-data'
 import { postQueries } from '@/features/blog/queries'
+import { getPublicationShareImage } from '@/features/blog/publication-share-image'
 import { publicationPath } from '@/features/blog/publication-routes'
 import { getPublicationExcerpt } from '@/features/blog/publication-excerpt'
 import { publicPlainText } from '@/features/public/public-text'
 import { ArticleActionButtons } from './article-share-button'
+import { PublicationReadCount } from './publication-read-count'
+import { getPublicationReadCount } from '@/features/blog/publication-read-count'
 
 type PublishedPost = NonNullable<Awaited<ReturnType<typeof postQueries.getPublishedPostBySlug>>>
 
@@ -48,11 +51,13 @@ function getInitials(name: string) {
     .toUpperCase()
 }
 
-export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost; relatedPosts: PublishedPost[] }) {
+export async function PublicationDetail({ post, relatedPosts }: { post: PublishedPost; relatedPosts: PublishedPost[] }) {
   const dateStr = formatDate(post.publishedAt)
   const displayAuthor = post.authorName || 'Komdigi'
   const authorPosition = post.author.position?.name ?? 'Kontributor IKMI'
   const canonicalPath = publicationPath(post.slug)
+  const shareImage = getPublicationShareImage(post)
+  const readCount = await getPublicationReadCount(post.id)
   const excerpt = getPublicationExcerpt(post.excerpt, post.content, post.title)
   const articleJsonLd = serializeStructuredData({
     '@context': 'https://schema.org',
@@ -64,7 +69,7 @@ export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost;
         description: publicPlainText(post.seoDescription || excerpt || post.content).slice(0, 160),
         datePublished: post.publishedAt?.toISOString(),
         dateModified: post.updatedAt.toISOString(),
-        image: post.ogImageUrl || post.thumbnailUrl ? [post.ogImageUrl || post.thumbnailUrl] : undefined,
+        image: shareImage ? [shareImage.url] : undefined,
         author: { '@type': 'Person', name: displayAuthor },
         publisher: { '@id': `${siteUrl}/#organization` },
       },
@@ -129,14 +134,15 @@ export function PublicationDetail({ post, relatedPosts }: { post: PublishedPost;
                 </div>
               )}
 
-              <div className="flex justify-end border-b border-border pb-4">
-                <ArticleActionButtons title={post.title} />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                <div><PublicationReadCount key={post.slug} slug={post.slug} initialCount={readCount} /></div>
+                <ArticleActionButtons title={post.title} canonicalUrl={`${siteUrl}${canonicalPath}`} />
               </div>
 
               <ArticleRenderer content={post.content} title={post.title} coverImageUrl={post.thumbnailUrl} />
 
-              <div className="flex flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-widest text-text-muted">
+              <div className="flex flex-col items-start gap-4 border-t border-border pt-5 text-left sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center justify-start gap-2 self-start text-left text-[10px] font-extrabold uppercase tracking-widest text-text-muted sm:self-auto">
                   <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden="true" />
                   Publikasi Terverifikasi Komdigi IKMI
                 </div>

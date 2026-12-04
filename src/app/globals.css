@@ -14757,3 +14757,82 @@ textarea:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+
+/* Shared dashboard sizing for phones; preserve the desktop workspace. */
+@media (max-width: 767px) {
+  .dashboard-shell {
+    --dashboard-phone-gutter: clamp(0.75rem, 3.5vw, 1rem);
+  }
+
+  .dashboard-shell .dashboard-workspace,
+  .dashboard-shell .dashboard-container,
+  .dashboard-shell .dashboard-container > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .dashboard-shell .dashboard-topbar-row {
+    min-height: 3.75rem;
+    padding-inline: var(--dashboard-phone-gutter);
+    gap: 0.35rem;
+  }
+
+  .dashboard-shell .dashboard-topbar-start {
+    min-width: 0;
+    gap: 0.35rem;
+  }
+
+  .dashboard-shell .dashboard-topbar-actions {
+    flex: none;
+    gap: 0.25rem;
+  }
+
+  .dashboard-shell .dashboard-main {
+    padding-inline: var(--dashboard-phone-gutter);
+    padding-block-start: 0.875rem;
+    padding-block-end: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dashboard-shell .dashboard-container :is(h1, h2, h3) {
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-shell .dashboard-container h1 {
+    font-size: clamp(1.35rem, 6vw, 1.75rem);
+    line-height: 1.18;
+    text-wrap: pretty;
+  }
+
+  .dashboard-shell .dashboard-container :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 1rem;
+  }
+
+  .dashboard-shell .dashboard-container :is(div, section):has(> table) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .dashboard-shell .dashboard-container :is(div, section):has(> table) > table {
+    min-width: 32rem;
+  }
+
+  #dashboard-mobile-navigation {
+    padding-block-end: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 639px) {
+  .dashboard-shell .dashboard-page > section.dashboard-super-admin-kpis[aria-label="Ringkasan data"] {
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  .dashboard-shell .dashboard-page > section.dashboard-super-admin-kpis[aria-label="Ringkasan data"] > article {
+    min-height: 0;
+    padding: 0.5rem 0.375rem;
+  }
+}
