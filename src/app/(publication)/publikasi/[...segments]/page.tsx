@@ -5,6 +5,7 @@ import { PublicationDetail } from '@/app/(public)/publikasi/publication-detail'
 import PublicationLoading from '@/app/(public)/publikasi/loading'
 import { siteUrl } from '@/core/seo/site'
 import { postQueries } from '@/features/blog/queries'
+import { getPublicationReadCount } from '@/features/blog/publication-read-count'
 import { getPublicationShareImage } from '@/features/blog/publication-share-image'
 import { publicationPath } from '@/features/blog/publication-routes'
 import { publicPlainText } from '@/features/public/public-text'
@@ -21,11 +22,13 @@ function publicationSlug(segments: string[]) {
 }
 
 async function PublishedArticleContent({ post }: { post: PublishedPost }) {
-  const relatedPosts = (await postQueries.getPublishedPosts(6))
-    .filter((item) => item.id !== post.id)
-    .slice(0, 3)
+  const [latestPosts, readCount] = await Promise.all([
+    postQueries.getPublishedPosts(6),
+    getPublicationReadCount(post.id),
+  ])
+  const relatedPosts = latestPosts.filter((item) => item.id !== post.id).slice(0, 3)
 
-  return <PublicationDetail post={post} relatedPosts={relatedPosts} />
+  return <PublicationDetail post={post} relatedPosts={relatedPosts} readCount={readCount} />
 }
 
 export async function generateMetadata({ params }: { params: Promise<PublicationParams> }) {

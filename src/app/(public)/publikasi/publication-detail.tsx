@@ -21,7 +21,6 @@ import { getPublicationExcerpt } from '@/features/blog/publication-excerpt'
 import { publicPlainText } from '@/features/public/public-text'
 import { ArticleActionButtons } from './article-share-button'
 import { PublicationReadCount } from './publication-read-count'
-import { getPublicationReadCount } from '@/features/blog/publication-read-count'
 
 type PublishedPost = NonNullable<Awaited<ReturnType<typeof postQueries.getPublishedPostBySlug>>>
 
@@ -51,13 +50,12 @@ function getInitials(name: string) {
     .toUpperCase()
 }
 
-export async function PublicationDetail({ post, relatedPosts }: { post: PublishedPost; relatedPosts: PublishedPost[] }) {
+export function PublicationDetail({ post, relatedPosts, readCount = null }: { post: PublishedPost; relatedPosts: PublishedPost[]; readCount?: number | null }) {
   const dateStr = formatDate(post.publishedAt)
   const displayAuthor = post.authorName || 'Komdigi'
   const authorPosition = post.author.position?.name ?? 'Kontributor IKMI'
   const canonicalPath = publicationPath(post.slug)
   const shareImage = getPublicationShareImage(post)
-  const readCount = await getPublicationReadCount(post.id)
   const excerpt = getPublicationExcerpt(post.excerpt, post.content, post.title)
   const articleJsonLd = serializeStructuredData({
     '@context': 'https://schema.org',
