@@ -14621,47 +14621,9 @@ textarea:focus-visible {
     flex-shrink: 0;
   }
 
-  #view-beranda .home-hero-media-wrapper {
-    margin-block: 0;
-    max-width: 100%;
-  }
-
   #view-beranda .home-hero-mobile-controls button {
     width: 44px;
     height: 44px;
-  }
-
-  #view-beranda .home-hero-floating-badges {
-    position: static;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.4rem;
-    margin-top: 0.65rem;
-    pointer-events: auto;
-  }
-
-  #view-beranda .home-hero-floating-badges .home-hero-badge {
-    position: static;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0.5rem 0.25rem;
-    border-radius: 0.7rem;
-    background: rgb(255 255 255 / 13%);
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  #view-beranda .home-hero-badge-label {
-    text-align: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  #view-beranda :is(.home-hero-badge-desc, .home-hero-badge-arrow) {
-    display: none;
   }
 
   #view-beranda .hm-split-grid {

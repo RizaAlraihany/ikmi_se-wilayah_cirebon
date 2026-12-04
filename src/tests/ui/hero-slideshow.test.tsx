@@ -125,16 +125,18 @@ describe('HeroSlideshow', () => {
     expect(css).toMatch(/#view-beranda \.home-hero-badge--join \{\s*top: auto;\s*bottom: -0\.75rem;/)
   })
 
-  it('keeps hero copy, actions, and quick links inside narrow mobile viewports', () => {
+  it('preserves the original quick access overlay and keeps mobile photo controls accessible', () => {
     const css = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
     const start = css.indexOf('/* Keep the home hero and its shortcuts readable')
-    const narrowHeroRules = css.slice(start)
-
     expect(start).toBeGreaterThan(-1)
+    const narrowHeroRules = css.slice(start, css.indexOf('#view-beranda .hm-split-grid', start))
     expect(narrowHeroRules).toMatch(/@media \(max-width: 767px\)/)
-    expect(narrowHeroRules).toMatch(/\.home-hero-floating-badges\s*\{\s*position: static;\s*display: grid;/)
-    expect(narrowHeroRules).toMatch(/\.home-hero-floating-badges \.home-hero-badge\s*\{\s*position: static;\s*display: flex;/)
-    expect(narrowHeroRules).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
+    expect(narrowHeroRules).not.toMatch(/\.home-hero-(?:floating-badges|badge|media-wrapper)/)
+    expect(narrowHeroRules).toMatch(/\.home-hero-mobile-controls button\s*\{\s*width: 44px;\s*height: 44px;/)
+    expect(css).toMatch(/\.home-hero-floating-badges\s*\{\s*position: absolute;\s*inset: 0;/)
+    expect(css).toMatch(/\.home-hero-badge--agenda\s*\{\s*top: -0\.65rem;\s*left: 0\.5rem;/)
+    expect(css).toMatch(/\.home-hero-badge--join\s*\{\s*top: 24%;\s*right: -0\.35rem;/)
+    expect(css).toMatch(/\.home-hero-badge--publication\s*\{\s*bottom: -0\.65rem;\s*left: 0\.75rem;/)
   })
 
   it('renders separated floating quick access badges and infinite marquee band', () => {
