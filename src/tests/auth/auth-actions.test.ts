@@ -2,7 +2,6 @@ import { auth, signIn, signOut } from '@/core/auth/auth'
 import { loginAction, logoutAction } from '@/features/auth/actions'
 import { authService } from '@/features/auth/services'
 import { CredentialsSignin } from 'next-auth'
-import { redirect } from 'next/navigation'
 
 jest.mock('@/core/auth/auth', () => ({
   auth: jest.fn(),
@@ -18,7 +17,6 @@ jest.mock('@/features/auth/services', () => ({
 }))
 
 jest.mock('next/headers', () => ({ headers: jest.fn() }))
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 jest.mock('@/core/security/login-rate-limit', () => ({
   assertLoginRateLimit: jest.fn(),
   readClientIp: jest.fn(),
@@ -85,7 +83,7 @@ describe('login action', () => {
   })
 
   it('returns to the requested internal dashboard route after successful login', async () => {
-    await loginAction({
+    const result = await loginAction({
       email: 'admin@example.test',
       password: 'correct-password',
     }, '/admin/campaign/pages')
@@ -95,11 +93,11 @@ describe('login action', () => {
       password: 'correct-password',
       redirect: false,
     })
-    expect(redirect).toHaveBeenCalledWith('/admin/campaign/pages')
+    expect(result).toEqual({ redirectTo: '/admin/campaign/pages' })
   })
 
   it('rejects an external callback and falls back to the dashboard home', async () => {
-    await loginAction({
+    const result = await loginAction({
       email: 'admin@example.test',
       password: 'correct-password',
     }, 'https://evil.example')
@@ -109,6 +107,6 @@ describe('login action', () => {
       password: 'correct-password',
       redirect: false,
     })
-    expect(redirect).toHaveBeenCalledWith('/admin')
+    expect(result).toEqual({ redirectTo: '/admin' })
   })
 })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { loginAction } from '@/features/auth/actions'
@@ -10,7 +11,9 @@ import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 
 export function LoginForm({ callbackUrl = '/admin' }: { callbackUrl?: string }) {
+  const router = useRouter()
   const [globalError, setGlobalError] = useState<string>('')
+  const [isNavigating, setIsNavigating] = useState(false)
 
   const {
     register,
@@ -30,8 +33,11 @@ export function LoginForm({ callbackUrl = '/admin' }: { callbackUrl?: string }) 
       return
     }
 
-    if (result?.error) {
+    if (result.error) {
       setGlobalError(result.error)
+    } else if (result.redirectTo) {
+      setIsNavigating(true)
+      router.replace(result.redirectTo)
     }
   }
 
@@ -67,8 +73,8 @@ export function LoginForm({ callbackUrl = '/admin' }: { callbackUrl?: string }) 
         />
       </Field>
 
-      <Button type="submit" disabled={isSubmitting} className="w-full">
-        {isSubmitting ? 'Memverifikasi...' : 'Masuk'}
+      <Button type="submit" disabled={isSubmitting || isNavigating} className="w-full">
+        {isNavigating ? 'Membuka dashboard...' : isSubmitting ? 'Memverifikasi...' : 'Masuk'}
       </Button>
     </form>
   )

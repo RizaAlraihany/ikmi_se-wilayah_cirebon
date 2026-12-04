@@ -2,12 +2,26 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LoginForm } from '@/app/(auth)/login/login-form'
 import { loginAction } from '@/features/auth/actions'
 
+const mockReplace = jest.fn()
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace }) }))
+
 jest.mock('@/features/auth/actions', () => ({
   loginAction: jest.fn(),
 }))
 
 describe('LoginForm', () => {
   beforeEach(() => jest.clearAllMocks())
+
+  it('opens the dashboard after a successful login without showing a red alert', async () => {
+    jest.mocked(loginAction).mockResolvedValueOnce({ redirectTo: '/admin' })
+    render(<LoginForm />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secure-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/admin'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Membuka dashboard...' })).toBeDisabled()
+  })
 
   it('keeps credentials and callback destination after a network failure so the user can retry', async () => {
     jest.mocked(loginAction)

@@ -4,7 +4,6 @@ import { signIn, signOut, auth } from '@/core/auth/auth'
 import { authService } from './services'
 import { LoginInput, loginSchema } from './schemas'
 import { AuthError } from 'next-auth'
-import { redirect } from 'next/navigation'
 import { getSafeDashboardReturnPath } from './redirect'
 
 export async function loginAction(data: LoginInput, callbackUrl?: unknown) {
@@ -38,7 +37,7 @@ export async function loginAction(data: LoginInput, callbackUrl?: unknown) {
     return { error: 'Kredensial tidak valid.' }
   }
 
-  redirect(getSafeDashboardReturnPath(callbackUrl))
+  return { redirectTo: getSafeDashboardReturnPath(callbackUrl) }
 }
 
 export async function logoutAction() {

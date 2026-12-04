@@ -1,3 +1,13 @@
+import { AboutContentForm } from '@/app/(dashboard)/admin/organization/about/about-content-form'
+import { normalizeAboutContent, normalizeAboutExtendedContent } from '@/features/web-config/content-contract'
+import { uploadAboutImageAction } from '@/features/web-config/actions'
+
+jest.mock('@/features/web-config/actions', () => ({
+  uploadAboutImageAction: jest.fn(),
+  updateAboutContentAction: jest.fn(),
+  updateAboutExtendedContentAction: jest.fn(),
+}))
+
 import { createElement } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PostForm } from '@/app/(dashboard)/admin/cms/posts/create/post-form'
@@ -106,6 +116,27 @@ describe('publication uploads', () => {
     expect(mode).toBe('create')
     expect((payload.get('file') as File).type).toBe('image/webp')
     expect((payload.get('file') as File).size).toBe(480 * 1024)
+  })
+
+
+  it('compresses About images, lets the same photo be retried, and preserves text edits', async () => {
+    const initial = normalizeAboutContent(null)
+    const url = 'https://res.cloudinary.com/demo/image/upload/about.webp'
+    jest.mocked(uploadAboutImageAction).mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ success: true, url, publicId: 'about' } as never)
+    render(createElement(AboutContentForm, { initialContent: initial, initialExtendedContent: normalizeAboutExtendedContent(null) }))
+    fireEvent.change(screen.getByLabelText('Judul profil'), { target: { value: 'Profil diperbarui' } })
+    const input = screen.getByLabelText('Unggah gambar hero')
+    const original = image('hero.jpg', 6 * 1024 * 1024)
+    fireEvent.change(input, { target: { files: [original] } })
+    expect(await screen.findByRole('status')).toHaveTextContent('Gambar belum dapat diunggah.')
+    expect(input).toBeEnabled()
+    fireEvent.change(input, { target: { files: [original] } })
+    await waitFor(() => expect(screen.getByLabelText('Gambar hero URL')).toHaveValue(url))
+    const [payload] = jest.mocked(uploadAboutImageAction).mock.calls[1]
+    expect((payload.get('file') as File).size).toBe(480 * 1024)
+    expect((payload.get('file') as File).type).toBe('image/webp')
+    expect(screen.getByLabelText('Judul profil')).toHaveValue('Profil diperbarui')
   })
 
 })
